@@ -1,0 +1,63 @@
+# VoicePlay – Ludo aur Chess, sirf awaaz se
+
+**Theme: Everyday access for all**
+
+VoicePlay is a voice-first game app for people in India who can't reliably use their hands: spinal cord injury, cerebral palsy, Parkinson's, severe arthritis, or a temporary injury like a fractured arm or recent stroke. You play Ludo and Chess entirely by speaking in Hindi, English or Hinglish. After one first-time tap to allow the microphone, there is no touch, keyboard or mouse.
+
+## Run it
+
+```bash
+git clone <this repo>
+cd voiceplay
+docker compose up --build
+```
+
+Open **http://localhost:3000** in **Google Chrome**, ideally on Android or desktop.
+
+- No API keys and no `.env` are needed. Speech recognition and speech output use the browser's built-in Web Speech API.
+- The microphone works on `localhost` or HTTPS only, which is a browser rule.
+- **No mic?** Open `http://localhost:3000/?test=1` to get a test box. Text typed there goes through exactly the same voice pipeline.
+
+## How to play (just speak)
+
+| Screen | Say |
+|---|---|
+| Home | "Ludo", "Ludo kholo", "Chess", "Shatranj" |
+| Ludo | "Dice phenko" / "roll" / "chalo" → "Token 4", "chaar", "doosra wala", "jo aage hai", "kaat do", "board batao" |
+| Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "board batao", "ghoda ki kaunsi chaalein hain" |
+| Anywhere | "dobara bolo" (repeat), "dheere bolo" (slower), "help", "home" / "menu", "band karo" (exit) |
+
+Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टोकन ४") works too, because Chrome's `hi-IN` recogniser often returns Devanagari.
+
+## How it handles real-world speech
+
+- **Noise or TV:** results under 0.6 confidence, and phrases that match no command, are ignored.
+- **Accents or mishearing:** fuzzy matching (`tokan char` → token 4, `night` → knight). A move is only made when it is a legal one.
+- **Mixed language:** ek/one/1, chaar/four/4 and similar pairs are all the same. English and Hindi piece names both work.
+- **Ambiguity:** "Kaunsa ghoda, b1 wala ya g1 wala?"
+- **Two failed attempts:** simple mode, which offers numbered options ("Pehla / Doosra").
+- **Silence:** options repeat after 10 seconds and a reassurance plays after 30 seconds. Your turn is never skipped.
+- **Mic errors:** a red status dot and an automatic retry every 3 seconds.
+- The app pauses listening while it speaks, so it never hears itself.
+
+## Project structure
+
+```
+public/
+  index.html        screens: mic gate, home, ludo, chess, captions
+  styles.css        large, high-contrast UI
+  js/app.js         app shell: routing, global commands, confirmations, silence + failure handling
+  js/speech.js      always-on recognition + spoken replies (Web Speech API)
+  js/nlu.js         Hindi/English/Hinglish/Devanagari normaliser, fuzzy matching, chess square parsing
+  js/ludo.js        Ludo rules, computer opponent, voice controller, board rendering
+  js/chessgame.js   spoken-move resolver, computer opponent, voice controller, board rendering
+  vendor/chess.js   chess rules library (BSD-2, Jeff Hlywa)
+tests/logic.test.mjs  parser + game logic tests: `node tests/logic.test.mjs`
+Dockerfile, nginx.conf, docker-compose.yml
+```
+
+## Limits of the prototype
+
+- Speech quality depends on the browser engine. Chrome works best. iOS Safari's support is partial.
+- The computer opponents are deliberately simple (beginner level).
+- Users with severe speech impairment (dysarthria) may need custom voice training, which is planned after the prototype.

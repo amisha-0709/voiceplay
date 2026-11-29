@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VoicePlay – Ludo aur Chess, sirf awaaz se</title>
+  <meta name="description" content="Voice-first Ludo and Chess for people who cannot use their hands. Hindi, English and Hinglish." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎲</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>VoicePlay</h1>
+    <div class="mic"><span id="mic-dot" class="dot"></span><span id="mic-text">Mic band</span></div>
+  </header>
+
+  <!-- First visit only: browsers need one tap to allow the microphone. -->
+  <section id="gate" class="gate">
+    <p class="big">Ludo aur Chess, sirf awaaz se.</p>
+    <button id="gate-btn" class="gate-btn">Tap once to allow microphone<br /><small>Ek baar tap karein, phir sab kuch bolkar</small></button>
+    <p id="gate-note" class="note">Uske baad koi touch nahi. "Ludo" ya "Chess" boliye.</p>
+  </section>
+
+  <main>
+    <section data-screen="home" hidden>
+      <div class="cards">
+        <div class="card ludo"><span class="icon">🎲</span><h2>Ludo</h2><p>Boliye: “Ludo”</p></div>
+        <div class="card chess"><span class="icon">♞</span><h2>Chess</h2><p>Boliye: “Chess” / “Shatranj”</p></div>
+      </div>
+      <p class="hint">Kabhi bhi: “help”, “dobara bolo”, “dheere bolo”, “home”</p>
+    </section>
+
+    <section data-screen="ludo" hidden>
+      <div class="status-row"><span id="ludo-turn" class="turn"></span><span id="ludo-dice" class="dice">🎲</span></div>
+      <div id="ludo-board" class="ludo-board" aria-label="Ludo board"></div>
+      <p class="hint">“Dice phenko” · “Token 4” · “Doosra wala” · “Kaat do” · “Board batao”</p>
+    </section>
+
+    <section data-screen="chess" hidden>
+      <div class="status-row"><span id="chess-turn" class="turn"></span></div>
+      <div id="chess-board" class="chess-board" aria-label="Chess board"></div>
+      <p class="hint">“Ghoda f3” · “e2 se e4” · “Castle” · “Board batao” · “Ghoda ki kaunsi chaalein”</p>
+    </section>
+
+    <section data-screen="bye" hidden>
+      <p class="big">Phir milenge! Page refresh karke dobara shuru karein.</p>
+    </section>
+  </main>
+
+  <footer class="captions" aria-live="polite">
+    <div><b>Suna:</b> <span id="cap-heard">—</span></div>
+    <div><b>VoicePlay:</b> <span id="cap-said">—</span></div>
+    <form id="test-console" class="test" hidden>
+      <input placeholder="Test mode: type what the user would say, e.g. dice phenko" />
+    </form>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
