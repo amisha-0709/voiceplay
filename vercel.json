@@ -4,6 +4,11 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "functions": {
-    "api/*.js": { "maxDuration": 15 }
-  }
+    "api/*.js": {
+      "maxDuration": 15
+    }
+  },
+  "regions": [
+    "bom1"
+  ]
 }

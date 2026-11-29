@@ -238,17 +238,17 @@ export class LudoScreen {
       return null;
     }
     const move = color === 'green' ? options[0] : g.chooseAI(this.app.settings.level);
-    if (color === 'green') await this.app.say(`${NUM_HI[dice]} aaya. Token ${move.token + 1} hi chal sakta hai.`);
-    return this.move(move);
+    // One reply per turn (one voice request): "Chaar aaya. Token 2 chal raha hai. ..."
+    return this.move(move, color === 'green' ? `${NUM_HI[dice]} aaya.` : '');
   }
 
-  async move(m) {
+  async move(m, prefix = '') {
     const g = this.game;
     const color = g.turn;
     const events = g.apply(m);
     this.render();
     this.app.persist();
-    const parts = [];
+    const parts = prefix ? [prefix] : [];
     if (color === 'green') parts.push(`Token ${m.token + 1} chal raha hai.`);
     else parts.push(`Computer ne token ${m.token + 1} chalaya.`);
     if (events.includes('capture')) parts.push(color === 'green' ? 'Aapne red ka token kaat diya!' : 'Computer ne aapka token kaat diya.');

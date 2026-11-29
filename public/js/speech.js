@@ -102,6 +102,11 @@ export class Voice {
       setTimeout(() => this.listen(), 3000);
     };
     this.rec.onend = () => { if (this.wantListening && !this.speaking) this.safeStart(); };
+    // Chime when the mic is really open, so a user who speaks on the beep is heard from the first word.
+    this.rec.onstart = () => {
+      if (this.chimeNext) { this.chimeNext = false; if (this.chime) chime(); }
+      this.onStatus('listening');
+    };
   }
 
   // ---------- listening ----------
@@ -194,18 +199,22 @@ export class Voice {
     const speaker = this.cloudSpeaker();
     const pace = Math.round(Math.min(2, Math.max(0.5, this.rate / 0.9)) * 100) / 100;
     const key = `${speaker}|${pace}|${text}`;
+    // The cache holds promises, so a reply already being prefetched is not requested twice.
     if (this.audioCache.has(key)) return this.audioCache.get(key);
-    const r = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, speaker, pace }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) throw new Error(`tts ${r.status}`);
-    const buf = await audioCtx.decodeAudioData(await r.arrayBuffer());
-    this.audioCache.set(key, buf);
+    const p = (async () => {
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, speaker, pace }),
+        signal: AbortSignal.timeout(4000), // fail fast to the browser voice
+      });
+      if (!r.ok) throw new Error(`tts ${r.status}`);
+      return audioCtx.decodeAudioData(await r.arrayBuffer());
+    })();
+    this.audioCache.set(key, p);
+    p.catch(() => this.audioCache.delete(key)); // failures are retried next time
     if (this.audioCache.size > 150) this.audioCache.delete(this.audioCache.keys().next().value);
-    return buf;
+    return p;
   }
 
   speakBrowser(text, done) {
@@ -220,11 +229,14 @@ export class Voice {
     u.onerror = done;
     // Safety net: some browsers never fire onend.
     setTimeout(done, 1500 + text.length * 90 / this.rate);
+    u.onstart = () => this.markAudio('browser');
     window.speechSynthesis.speak(u);
   }
 
   speakCloud(text, done, token) {
+    const fetchStart = performance.now();
     this.fetchCloud(text).then((buf) => {
+      this.lastFetchCached = performance.now() - fetchStart < 30; // already fetched or prefetched
       if (this.utterId !== token) { done(); return; }
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
@@ -232,6 +244,7 @@ export class Voice {
       src.onended = done;
       if (this.current) this.current.stop = () => { try { src.stop(); } catch { /* ended */ } };
       src.start();
+      this.markAudio(this.lastFetchCached ? 'cache' : 'cloud');
       this.cloud.fails = 0;
       setTimeout(done, buf.duration * 1000 + 3000);
     }).catch(() => {
@@ -260,9 +273,8 @@ export class Voice {
         if (this.utterId !== token) { resolve(); return; }
         this.speaking = false;
         if (this.wantListening) {
-          if (this.chime) chime();
-          // Start listening just after the chime so the mic does not hear it.
-          setTimeout(() => this.safeStart(), this.chime ? 300 : 250);
+          this.chimeNext = true; // played from rec.onstart
+          setTimeout(() => this.safeStart(), 120);
         }
         resolve();
       };
@@ -270,6 +282,24 @@ export class Voice {
       if (this.usingCloud() && audioCtx) this.speakCloud(text, done, token);
       else this.speakBrowser(text, done);
     });
+  }
+
+  // Fetch a reply's audio ahead of time (e.g. the computer's move while yours is spoken). Never counts as a failure.
+  prefetch(text) {
+    if (this.usingCloud() && audioCtx && text) this.fetchCloud(text).catch(() => {});
+  }
+
+  // ?debug=1: time from "heard" to the reply's first sound.
+  markHeard() { this.heardAt = performance.now(); }
+  markAudio(source) {
+    if (!this.heardAt) return;
+    const ms = Math.round(performance.now() - this.heardAt);
+    this.heardAt = null;
+    (window.__vpTimings = window.__vpTimings || []).push({ ms, source, text: this.lastSaid });
+    if (this.debug) {
+      console.log(`[VoicePlay] heard -> audio ${ms} ms (${source})`);
+      this.onStatus(this.speaking ? 'speaking' : 'listening', `${ms} ms (${source})`);
+    }
   }
 
   repeat() { return this.say(this.lastSaid || 'Abhi kuch nahi kaha.'); }

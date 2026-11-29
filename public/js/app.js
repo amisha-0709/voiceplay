@@ -39,6 +39,7 @@ class App {
     });
     this.applySettings();
     this.voice.setupCloud(); // Sarvam voice if the server has a key
+    this.voice.debug = new URLSearchParams(location.search).has('debug'); // ?debug=1 shows reply timings
   }
 
   say(text) { return this.voice.say(text).then(() => this.armSilence()); }
@@ -155,6 +156,7 @@ class App {
   async onHeard(alternatives) {
     if (this.busy) return;
     this.busy = true;
+    this.voice.markHeard();
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
     try {
@@ -328,6 +330,7 @@ class App {
     // Load voices (Chrome loads them asynchronously).
     window.speechSynthesis && window.speechSynthesis.getVoices();
     await this.voice.setupCloud();
+    setTimeout(() => this.prewarm(), 3000); // after the first reply has started, whichever screen comes first
     this.voice.listen();
     this.show('home');
     const save = load(KEYS.save, null);
@@ -343,6 +346,19 @@ class App {
         async () => { store(KEYS.trained, true); await this.say('Theek hai. Ludo khelna hai ya Chess?'); });
     }
     return this.goHome();
+  }
+
+  // Load the fixed replies' audio in the background after the first tap, so they play instantly later.
+  async prewarm() {
+    const phrases = [
+      'Aap green hain. Dice phenko boliye.', "Aap white hain. Apni chaal boliye, jaise 'knight f3'.",
+      'Dice phenko boliye.', 'Aapki chaal?', 'Ludo ya Chess? Boliye.',
+      'Samajh nahi aaya. Dobara boliye, ya help boliye.', 'Game chhod kar home jaana hai? Haan ya nahi.',
+    ];
+    for (const text of phrases) {
+      if (!this.voice.usingCloud()) return;
+      await this.voice.fetchCloud(text).catch(() => {});
+    }
   }
 }
 

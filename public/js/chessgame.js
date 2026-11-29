@@ -207,29 +207,40 @@ export class ChessScreen {
     const parts = [describeMove(move, 'Aap').replace('Aap ne', 'Aapne')];
     if (this.chess.isGameOver()) { parts.push(this.overText()); return this.app.say(parts.join(' ')); }
     if (this.chess.inCheck()) parts.push('Check!');
+    // Choose the computer's reply now and fetch its audio while your move is being spoken.
+    const reply = this.pickComputerMove();
+    this.chess.move(reply);
+    const replyText = this.replyText(reply);
+    this.chess.undo();
+    this.app.voice.prefetch(replyText);
     await this.app.say(parts.join(' '));
-    await new Promise((r) => setTimeout(r, 500));
-    return this.computerMove();
+    await new Promise((r) => setTimeout(r, 300));
+    return this.computerMove(reply, replyText);
   }
 
   // Computer: "aasaan" = random legal move preferring captures; "mushkil" = one-move lookahead (chooseMedium).
-  async computerMove() {
-    let m;
-    if (this.app.settings.level === 'hard') m = chooseMedium(this.chess);
-    else {
-      const legal = this.chess.moves({ verbose: true });
-      const caps = legal.filter((x) => x.captured);
-      const pool = caps.length && Math.random() < 0.8 ? caps : legal;
-      m = pool[Math.floor(Math.random() * pool.length)];
-    }
-    this.chess.move(m);
-    this.app.persist();
-    this.render(m);
+  pickComputerMove() {
+    if (this.app.settings.level === 'hard') return chooseMedium(this.chess);
+    const legal = this.chess.moves({ verbose: true });
+    const caps = legal.filter((x) => x.captured);
+    const pool = caps.length && Math.random() < 0.8 ? caps : legal;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // What to say after the computer's move m (call with m already played).
+  replyText(m) {
     const parts = [describeMove(m, 'Computer')];
     if (this.chess.isGameOver()) parts.push(this.overText());
     else if (this.chess.inCheck()) parts.push('Aapko check hai!');
     else parts.push('Aapki chaal.');
-    return this.app.say(parts.join(' '));
+    return parts.join(' ');
+  }
+
+  async computerMove(m = this.pickComputerMove(), text = null) {
+    this.chess.move(m);
+    this.app.persist();
+    this.render(m);
+    return this.app.say(text || this.replyText(m));
   }
 
   overText() {
