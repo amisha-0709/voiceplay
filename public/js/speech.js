@@ -31,6 +31,23 @@ function chime() {
   } catch { /* ignore */ }
 }
 
+// Rank the voices this device has: natural/neural Hindi first (Edge: Swara, Madhur), then Google Hindi
+// (Chrome, Android), then any Hindi voice, then Indian English (reads Hinglish far better than US voices).
+export function voiceScore(v) {
+  const name = v.name.toLowerCase();
+  const hindi = /^hi/i.test(v.lang);
+  const indianEnglish = /^en[-_]in/i.test(v.lang);
+  if (!hindi && !indianEnglish) return -1;
+  let s = hindi ? 100 : 40;
+  if (/natural|neural|wavenet|premium|enhanced|online/.test(name)) s += 50;
+  if (/google/.test(name)) s += 30;
+  if (!v.localService) s += 5;
+  return s;
+}
+export function shortVoiceName(v) {
+  return v.name.replace(/^(Microsoft|Google|Apple)\s+/i, '').replace(/\s*[-(].*$/, '').replace(/\s+Online.*$/i, '').trim() || v.name;
+}
+
 export class Voice {
   constructor({ onHeard, onInterim, onStatus, onCaption }) {
     this.onHeard = onHeard;
@@ -42,6 +59,10 @@ export class Voice {
     this.speaking = false;
     this.wantListening = false;
     this.lastSaid = '';
+    this.voiceName = null; // user's chosen voice, by name
+    this.voices = [];
+    this.loadVoices();
+    if (window.speechSynthesis) window.speechSynthesis.addEventListener?.('voiceschanged', () => this.loadVoices());
     this.handled = new Set(); // result indices (this session) already acted on from an interim transcript
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     this.supported = !!SR;
@@ -83,6 +104,28 @@ export class Voice {
     }
   }
 
+  loadVoices() {
+    if (!window.speechSynthesis) return;
+    this.voices = window.speechSynthesis.getVoices()
+      .filter((v) => voiceScore(v) >= 0)
+      .sort((a, b) => voiceScore(b) - voiceScore(a));
+  }
+
+  currentVoice() {
+    if (!this.voices.length) this.loadVoices();
+    return this.voices.find((v) => v.name === this.voiceName) || this.voices[0] || null;
+  }
+
+  // "awaaz badlo": move to the next voice on this device. Returns the new voice, or null if there is only one.
+  nextVoice() {
+    this.loadVoices();
+    if (this.voices.length < 2) return null;
+    const i = this.voices.indexOf(this.currentVoice());
+    const v = this.voices[(i + 1) % this.voices.length];
+    this.voiceName = v.name;
+    return v;
+  }
+
   safeStart() {
     try { this.rec.start(); this.handled.clear(); this.onStatus('listening'); } catch { /* already running */ }
   }
@@ -103,10 +146,10 @@ export class Voice {
       try { this.rec && this.rec.abort(); } catch { /* ignore */ }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'hi-IN';
+      const voice = this.currentVoice();
+      u.lang = voice ? voice.lang : 'hi-IN';
+      if (voice) u.voice = voice;
       u.rate = this.rate;
-      const hindi = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith('hi'));
-      if (hindi) u.voice = hindi;
       // Each utterance tracks its own finish, so cancelling an older reply cannot strand this one.
       const token = (this.utterId = (this.utterId || 0) + 1);
       let finished = false;

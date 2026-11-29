@@ -1,6 +1,6 @@
 // VoicePlay app shell: home hub, global commands, confirmations, silence and failure handling,
 // voice settings, voice training, save/resume and keeping the screen awake.
-import { Voice, unlockAudio } from './speech.js';
+import { Voice, unlockAudio, shortVoiceName } from './speech.js';
 import { normalise, has, yesNo, cleanText, inLexicon, setUserLexicon } from './nlu.js';
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
@@ -8,7 +8,7 @@ import { ChessScreen } from './chessgame.js';
 const KNOWN = new Set(['ludo', 'chess', 'dice', 'roll', 'token', 'capture', 'ahead', 'danger', 'board', 'tell', 'repeat',
   'slow', 'home', 'help', 'stop', 'start', 'which', 'moves', 'castle', 'king', 'queen', 'rook', 'bishop', 'knight', 'pawn',
   'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6',
-  'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip']);
+  'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip', 'voice', 'change']);
 
 // Voice training: the user repeats these, and we remember how the recogniser hears *their* voice.
 const CALIB = ['Ludo', 'Chess', 'dice phenko', 'haan', 'nahi', 'token chaar', 'doosra', 'ghoda'];
@@ -26,7 +26,7 @@ class App {
     this.failures = 0;
     this.busy = false;
     this.silenceTimer = null;
-    this.settings = { rate: 0.9, level: 'easy', chime: true, ...load(KEYS.settings, {}) };
+    this.settings = { rate: 0.9, level: 'easy', chime: true, voice: null, ...load(KEYS.settings, {}) };
     this.userLex = load(KEYS.lex, {});
     this.phrases = load(KEYS.phrases, {});
     setUserLexicon(this.userLex);
@@ -45,6 +45,7 @@ class App {
   applySettings() {
     this.voice.rate = this.settings.rate;
     this.voice.chime = this.settings.chime;
+    this.voice.voiceName = this.settings.voice;
     store(KEYS.settings, this.settings);
   }
 
@@ -195,7 +196,7 @@ class App {
     if (has(n, 'train')) { await this.startCalib(); return true; }
     if (has(n, 'help')) {
       await this.say(this.screen === 'home'
-        ? 'Boliye: Ludo ya Chess. Kabhi bhi: dobara bolo, dheere ya tez bolo, awaaz sikhao, home.'
+        ? 'Boliye: Ludo ya Chess. Kabhi bhi: dobara bolo, tez bolo, awaaz badlo, awaaz sikhao, home.'
         : this.game.help());
       return true;
     }
@@ -222,7 +223,11 @@ class App {
   async settingsCommand(n) {
     const s = this.settings;
     let reply = null;
-    if (has(n, 'beep')) {
+    if (has(n, 'voice') && has(n, 'change')) {
+      const v = this.voice.nextVoice();
+      if (!v) reply = 'Is phone mein abhi ek hi awaaz hai.';
+      else { s.voice = v.name; reply = `Ab meri nayi awaaz, ${shortVoiceName(v)}. Kaisi lagi?`; }
+    } else if (has(n, 'beep')) {
       if (has(n, 'stop', 'no')) { s.chime = false; reply = 'Theek hai, beep band.'; }
       else { s.chime = true; reply = 'Theek hai, beep chalu.'; }
     } else if (has(n, 'slow')) {

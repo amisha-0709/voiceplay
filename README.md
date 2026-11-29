@@ -25,7 +25,7 @@ Open **http://localhost:3000** in **Google Chrome**, ideally on Android or deskt
 | Home | "Ludo", "Ludo kholo", "Chess", "Shatranj" |
 | Ludo | "Dice phenko" / "roll" / "chalo" → "Token 4", "chaar", "doosra wala", "jo aage hai", "kaat do", "board batao" |
 | Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "e8 rani" (promotion), "wapas lo" (undo), "aakhri chaal" (last move), "board batao", "ghoda ki kaunsi chaalein hain" |
-| Anywhere | "dobara bolo" (repeat), "dheere bolo" / "tez bolo" (speed), "aasaan" / "mushkil" (computer level), "beep band" / "beep chalu", "awaaz sikhao" (voice training), "help", "home" / "menu", "band karo" (exit) |
+| Anywhere | "dobara bolo" (repeat), "dheere bolo" / "tez bolo" (speed), "aasaan" / "mushkil" (computer level), "beep band" / "beep chalu", "awaaz badlo" (next voice), "awaaz sikhao" (voice training), "help", "home" / "menu", "band karo" (exit) |
 
 Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टोकन ४") works too, because Chrome's `hi-IN` recogniser often returns Devanagari.
 
@@ -43,7 +43,8 @@ Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टो�
 - **Faster replies:** a clear, legal command acts on the interim transcript, without waiting for the final result.
 - **Never lose a game:** the game is saved after every move. Next launch asks "Pichla game jaari rakhein?"
 - **Screen stays on** during play (Screen Wake Lock), because a sleeping screen stops the mic.
-- Settings (speech speed, chime, computer level) are spoken, and saved on the device.
+- Settings (speech speed, chime, computer level, voice) are spoken, and saved on the device.
+- **Most natural voice first:** the app picks natural/neural Hindi voices (Edge: Swara, Madhur), then Google Hindi (Chrome, Android), then other Hindi voices, then Indian English. It never uses a US English voice for Hinglish.
 
 ## Project structure
 

@@ -4,6 +4,7 @@ import { normalise, squares, pieces, firstNumber, ordinal, yesNo, setUserLexicon
 import { Ludo, TRACK } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
 import { resolveMove, chooseMedium } from '../public/js/chessgame.js';
+import { voiceScore } from '../public/js/speech.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -143,5 +144,12 @@ t('ludo: save and restore mid-turn', () => {
   assert.equal(r.dice, 6);
   assert.equal(r.options.length, 4);
   assert.deepEqual(r.tokens.green, [5, -1, -1, -1]);
+});
+t('voice choice: natural Hindi > Google Hindi > Hindi > Indian English, never US English', () => {
+  const v = (name, lang, localService = true) => ({ name, lang, localService });
+  const ranked = [v('Microsoft David', 'en-US'), v('Microsoft Ravi', 'en-IN'), v('Microsoft Kalpana', 'hi-IN'),
+    v('Google हिन्दी', 'hi-IN', false), v('Microsoft Swara Online (Natural)', 'hi-IN', false)]
+    .filter((x) => voiceScore(x) >= 0).sort((a, b) => voiceScore(b) - voiceScore(a)).map((x) => x.name);
+  assert.deepEqual(ranked, ['Microsoft Swara Online (Natural)', 'Google हिन्दी', 'Microsoft Kalpana', 'Microsoft Ravi']);
 });
 console.log(`\n${passed} tests passed`);

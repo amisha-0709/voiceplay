@@ -58,6 +58,8 @@ const LEXICON = {
   chalu: 'on', chaalu: 'on', 'चालू': 'on',
   sikhao: 'train', sikho: 'train', seekho: 'train', sikhaao: 'train', train: 'train', calibrate: 'train', 'सिखाओ': 'train', 'सीखो': 'train',
   chhodo: 'skip', chodo: 'skip', skip: 'skip', 'छोड़ो': 'skip', 'छोडो': 'skip',
+  awaaz: 'voice', aawaz: 'voice', awaz: 'voice', voice: 'voice', 'आवाज़': 'voice', 'आवाज': 'voice',
+  badlo: 'change', badliye: 'change', badal: 'change', change: 'change', 'बदलो': 'change', 'बदलिए': 'change',
   // chess pieces
   king: 'king', raja: 'king', badshah: 'king', 'राजा': 'king',
   queen: 'queen', rani: 'queen', wazir: 'queen', vazir: 'queen', 'रानी': 'queen', 'वज़ीर': 'queen', 'वजीर': 'queen',
