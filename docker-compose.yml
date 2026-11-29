@@ -3,4 +3,9 @@ services:
     build: .
     ports:
       - "3000:3000"
+    environment:
+      # Optional. Read from a .env file next to this file if present; the app starts fine without it.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      SARVAM_SPEAKERS: ${SARVAM_SPEAKERS:-}
     restart: unless-stopped

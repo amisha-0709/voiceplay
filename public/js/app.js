@@ -1,6 +1,6 @@
 // VoicePlay app shell: home hub, global commands, confirmations, silence and failure handling,
 // voice settings, voice training, save/resume and keeping the screen awake.
-import { Voice, unlockAudio, shortVoiceName } from './speech.js';
+import { Voice, unlockAudio } from './speech.js';
 import { normalise, has, yesNo, cleanText, inLexicon, setUserLexicon } from './nlu.js';
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
@@ -26,7 +26,7 @@ class App {
     this.failures = 0;
     this.busy = false;
     this.silenceTimer = null;
-    this.settings = { rate: 0.9, level: 'easy', chime: true, voice: null, ...load(KEYS.settings, {}) };
+    this.settings = { rate: 0.9, level: 'easy', chime: true, voice: null, speaker: null, ...load(KEYS.settings, {}) };
     this.userLex = load(KEYS.lex, {});
     this.phrases = load(KEYS.phrases, {});
     setUserLexicon(this.userLex);
@@ -35,8 +35,10 @@ class App {
       onInterim: (text) => this.onInterim(text),
       onStatus: (s, msg) => this.setStatus(s, msg),
       onCaption: (kind, text) => this.caption(kind, text),
+      onVoiceInfo: (label) => { const el = document.getElementById('voice-label'); if (el) el.textContent = `Awaaz: ${label}`; },
     });
     this.applySettings();
+    this.voice.setupCloud(); // Sarvam voice if the server has a key
   }
 
   say(text) { return this.voice.say(text).then(() => this.armSilence()); }
@@ -46,6 +48,7 @@ class App {
     this.voice.rate = this.settings.rate;
     this.voice.chime = this.settings.chime;
     this.voice.voiceName = this.settings.voice;
+    this.voice.speakerName = this.settings.speaker;
     store(KEYS.settings, this.settings);
   }
 
@@ -224,9 +227,13 @@ class App {
     const s = this.settings;
     let reply = null;
     if (has(n, 'voice') && has(n, 'change')) {
-      const v = this.voice.nextVoice();
-      if (!v) reply = 'Is phone mein abhi ek hi awaaz hai.';
-      else { s.voice = v.name; reply = `Ab meri nayi awaaz, ${shortVoiceName(v)}. Kaisi lagi?`; }
+      const name = this.voice.nextVoice();
+      if (!name) reply = 'Is phone mein abhi ek hi awaaz hai.';
+      else {
+        s.voice = this.voice.voiceName;
+        s.speaker = this.voice.speakerName;
+        reply = `Ab meri nayi awaaz, ${name}. Kaisi lagi?`;
+      }
     } else if (has(n, 'beep')) {
       if (has(n, 'stop', 'no')) { s.chime = false; reply = 'Theek hai, beep band.'; }
       else { s.chime = true; reply = 'Theek hai, beep chalu.'; }
@@ -317,6 +324,7 @@ class App {
     this.keepAwake();
     // Load voices (Chrome loads them asynchronously).
     window.speechSynthesis && window.speechSynthesis.getVoices();
+    await this.voice.setupCloud();
     this.voice.listen();
     this.show('home');
     const save = load(KEYS.save, null);

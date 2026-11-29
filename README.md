@@ -14,7 +14,9 @@ docker compose up --build
 
 Open **http://localhost:3000** in **Google Chrome**, ideally on Android or desktop.
 
-- No API keys and no `.env` are needed. Speech recognition and speech output use the browser's built-in Web Speech API.
+- No API keys and no `.env` are needed. Speech recognition uses the browser's built-in Web Speech API, and replies use the browser's own voice.
+- **Optional natural voice:** copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. Replies then use **Sarvam Bulbul** (`bulbul:v4-flash`, Hinglish voices such as Simran and Shubh), and the header shows "Awaaz: Simran (Sarvam)". If Sarvam fails (no internet, quota, slow), the app falls back to the browser voice by itself.
+- Without Docker: `node server.js` (Node 20+, no `npm install` needed). Tests: `npm test`.
 - The microphone works on `localhost` or HTTPS only, which is a browser rule.
 - **No mic?** Open `http://localhost:3000/?test=1` to get a test box. Text typed there goes through exactly the same voice pipeline.
 
@@ -46,6 +48,16 @@ Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टो�
 - Settings (speech speed, chime, computer level, voice) are spoken, and saved on the device.
 - **Most natural voice first:** the app picks natural/neural Hindi voices (Edge: Swara, Madhur), then Google Hindi (Chrome, Android), then other Hindi voices, then Indian English. It never uses a US English voice for Hinglish.
 
+## Voices
+
+| Part | Default (no key) | With `SARVAM_API_KEY` |
+|---|---|---|
+| Listening | Browser Web Speech API, `hi-IN` | same |
+| Speaking | Best voice on the device: natural Hindi (Edge: Swara, Madhur) > Google Hindi (Chrome, Android) > other Hindi > Indian English. Never US English. | Sarvam Bulbul `bulbul:v4-flash` through our server (`/api/tts`), so the key never reaches the browser |
+| "awaaz badlo" | next voice on the device | next Sarvam speaker (`SARVAM_SPEAKERS`) |
+
+Cost control: replies are short (max 400 characters), the server caches repeated phrases ("Dice phenko boliye", "Aapki chaal"), and each IP is limited to 60 voice requests a minute. Bulbul v4-flash is about ₹2 per 1,000 characters.
+
 ## Project structure
 
 ```
@@ -53,13 +65,15 @@ public/
   index.html        screens: mic gate, home, ludo, chess, captions
   styles.css        large, high-contrast UI
   js/app.js         app shell: routing, global commands, confirmations, silence + failure handling
-  js/speech.js      always-on recognition + spoken replies (Web Speech API)
+  js/speech.js      always-on recognition, voice ranking, Sarvam cloud voice with browser fallback
   js/nlu.js         Hindi/English/Hinglish/Devanagari normaliser, fuzzy matching, chess square parsing
   js/ludo.js        Ludo rules, computer opponent, voice controller, board rendering
   js/chessgame.js   spoken-move resolver, computer opponent, voice controller, board rendering
   vendor/chess.js   chess rules library (BSD-2, Jeff Hlywa)
-tests/logic.test.mjs  parser + game logic tests: `node tests/logic.test.mjs`
-Dockerfile, nginx.conf, docker-compose.yml
+server.js           Node server (no dependencies): serves public/, /api/config, /api/tts (Sarvam proxy + cache)
+tests/logic.test.mjs   parser + game logic tests
+tests/server.test.mjs  server tests (no key, placeholder key, fake key)
+Dockerfile, docker-compose.yml, .env.example
 ```
 
 ## Limits of the prototype
