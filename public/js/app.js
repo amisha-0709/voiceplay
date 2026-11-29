@@ -4,12 +4,13 @@ import { Voice, unlockAudio } from './speech.js';
 import { normalise, has, yesNo, cleanText, inLexicon, setUserLexicon } from './nlu.js';
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
+import { Engine } from './engine.js';
 
 const KNOWN = new Set(['ludo', 'chess', 'dice', 'roll', 'token', 'capture', 'ahead', 'danger', 'board', 'tell', 'repeat',
   'slow', 'home', 'help', 'stop', 'start', 'which', 'moves', 'castle', 'king', 'queen', 'rook', 'bishop', 'knight', 'pawn',
   'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6',
   'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip', 'voice', 'change',
-  'what', 'where', 'howmany', 'left']);
+  'what', 'where', 'howmany', 'left', 'medium', 'hint', 'good']);
 
 // Voice training: the user repeats these, and we remember how the recogniser hears *their* voice.
 const CALIB = ['Ludo', 'Chess', 'dice phenko', 'haan', 'nahi', 'token chaar', 'doosra', 'ghoda'];
@@ -27,6 +28,7 @@ class App {
     this.failures = 0;
     this.busy = false;
     this.silenceTimer = null;
+    this.engine = new Engine(); // Stockfish, loaded the first time chess opens
     this.settings = { rate: 0.9, level: 'easy', chime: true, voice: null, speaker: null, ...load(KEYS.settings, {}) };
     this.userLex = load(KEYS.lex, {});
     this.phrases = load(KEYS.phrases, {});
@@ -71,6 +73,7 @@ class App {
 
   async open(kind) {
     this.game = kind === 'ludo' ? new LudoScreen(this) : new ChessScreen(this);
+    if (kind === 'chess') this.engine.start().catch(() => {}); // load while the intro is spoken
     this.show(kind);
     this.game.render();
     this.failures = 0;
@@ -90,6 +93,7 @@ class App {
   async resume(save) {
     try {
       this.game = save.kind === 'ludo' ? LudoScreen.restore(this, save) : ChessScreen.restore(this, save);
+      if (save.kind === 'chess') this.engine.start().catch(() => {});
     } catch {
       store(KEYS.save, null);
       return this.say('Pichla game khul nahi paaya. Ludo khelna hai ya Chess?');
@@ -254,6 +258,8 @@ class App {
       reply = s.rate >= 1.35 ? `Isse tez nahi bol ${this.g('sakta', 'sakti')}.` : `Theek hai, ab thoda tez ${this.g('bolunga', 'bolungi')}.`;
     } else if (has(n, 'easy') && !has(n, 'token')) {
       s.level = 'easy'; reply = 'Theek hai, computer ab aasaan khelega.';
+    } else if (has(n, 'medium') && !has(n, 'token')) {
+      s.level = 'medium'; reply = 'Theek hai, computer ab madhyam khelega.';
     } else if (has(n, 'hard') && !has(n, 'token')) {
       s.level = 'hard'; reply = 'Theek hai, computer ab mushkil khelega.';
     }

@@ -7,6 +7,9 @@ const PIECE_NAME = (p) => PIECE_NAME_HI[p];
 const PROMO_ORDER = ['q', 'n', 'r', 'b']; // order read out: rani, ghoda, haathi, oont
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
+// The legal move matching an engine answer { from, to, promotion }.
+const findMove = (legal, b) => legal.find((x) => x.from === b.from && x.to === b.to && (!b.promotion || x.promotion === b.promotion));
+
 // Medium computer: looks one reply ahead. Grabs material, avoids leaving pieces hanging, takes mate in one.
 export function chooseMedium(chess, rng = Math.random) {
   let best = null;
@@ -97,7 +100,7 @@ export class ChessScreen {
   }
 
   intro() { return "Aap white hain. Apni chaal boliye, jaise 'knight f3'."; }
-  help() { return 'Boliye: ghoda f3, e2 se e4, wapas lo, e4 par kya hai, ghoda kahan hai, khatre mein kya hai.'; }
+  help() { return 'Boliye: ghoda f3, e2 se e4, acchi chaal batao, wapas lo, e4 par kya hai, khatre mein kya hai.'; }
 
   serialize() { return { kind: 'chess', pgn: this.chess.pgn() }; }
   static restore(app, data) {
@@ -111,7 +114,7 @@ export class ChessScreen {
   // For the interim fast path: true only for an unambiguous legal move with a square.
   quickMatch(n) {
     if (this.pending || this.chess.isGameOver() || this.chess.turn() !== 'w' || n.fuzzy) return false;
-    if (!squares(n).length || has(n, 'which', 'moves', 'undo', 'last', 'what', 'where', 'howmany', 'danger')) return false;
+    if (!squares(n).length || has(n, 'which', 'moves', 'undo', 'last', 'what', 'where', 'howmany', 'danger', 'hint', 'good')) return false;
     const r = resolveMove(this.chess, n);
     return !!(r.moves && r.moves.length === 1 && !r.ask);
   }
@@ -135,6 +138,8 @@ export class ChessScreen {
       if (has(n, 'yes', 'start')) { this.chess = new Chess(); this.render(); await this.app.say(this.intro()); return true; }
       return false;
     }
+    // "acchi chaal batao" / "salah do" / "hint": checked before "batao" (board description).
+    if (has(n, 'hint') || (has(n, 'good') && !squares(n).length)) return this.hint();
     if (has(n, 'board') || (has(n, 'tell') && !has(n, 'which'))) { await this.app.say(this.describeBoard()); return true; }
     if (has(n, 'which') || has(n, 'moves')) return this.listMoves(n);
     if (has(n, 'undo')) return this.undo();
@@ -267,44 +272,68 @@ export class ChessScreen {
     const parts = [describeMove(move, 'Aap').replace('Aap ne', 'Aapne')];
     if (this.chess.isGameOver()) { parts.push(this.overText()); return this.app.say(parts.join(' ')); }
     if (this.chess.inCheck()) parts.push('Check!');
-    // Choose the computer's reply now and fetch its audio while your move is being spoken.
-    const reply = this.pickComputerMove();
-    this.chess.move(reply);
-    const replyText = this.replyText(reply);
-    this.chess.undo();
-    this.app.voice.prefetch(replyText);
+    // The computer thinks while your move is being spoken; its reply's audio is fetched as soon as it has chosen.
+    const fen = this.chess.fen();
+    const replyReady = this.pickComputerMove(fen).then((reply) => {
+      const board = new Chess(fen);
+      board.move({ from: reply.from, to: reply.to, promotion: reply.promotion });
+      const text = this.replyText(reply, board);
+      this.app.voice?.prefetch?.(text);
+      return { reply, text };
+    });
     await this.app.say(parts.join(' '));
-    await new Promise((r) => setTimeout(r, 300));
-    return this.computerMove(reply, replyText);
+    const { reply, text } = await replyReady;
+    if (this.chess.fen() !== fen) return null; // the position changed while the computer was thinking
+    await new Promise((r) => setTimeout(r, 200));
+    return this.computerMove(reply, text);
   }
 
-  // Computer: "aasaan" = random legal move preferring captures; "mushkil" = one-move lookahead (chooseMedium).
-  pickComputerMove() {
-    if (this.app.settings.level === 'hard') return chooseMedium(this.chess);
-    const legal = this.chess.moves({ verbose: true });
+  // Computer's move at the spoken level: Stockfish when it is available (aasaan / madhyam / mushkil),
+  // otherwise the built-in players (aasaan: random, preferring captures; madhyam / mushkil: one-move lookahead).
+  async pickComputerMove(fen = this.chess.fen()) {
+    const level = this.app.settings?.level || 'easy';
+    const board = new Chess(fen);
+    const legal = board.moves({ verbose: true });
+    if (this.app.engine) {
+      const best = await this.app.engine.forLevel(fen, level);
+      const m = best && findMove(legal, best);
+      if (m) return m;
+    }
+    if (level !== 'easy') return chooseMedium(board);
     const caps = legal.filter((x) => x.captured);
     const pool = caps.length && Math.random() < 0.8 ? caps : legal;
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  // What to say after the computer's move m (call with m already played).
-  replyText(m) {
+  // "Koi acchi chaal batao": Stockfish at full strength suggests a move; "haan" plays it.
+  async hint() {
+    const fen = this.chess.fen();
+    const legal = this.chess.moves({ verbose: true });
+    const best = this.app.engine ? await this.app.engine.hint(fen) : null;
+    const m = (best && findMove(legal, best)) || chooseMedium(new Chess(fen));
+    const capture = m.captured ? `, ${PIECE_NAME(m.captured)} maarkar` : '';
+    return this.app.ask(`Salah: ${PIECE_NAME(m.piece)} ${m.from} se ${m.to}${capture}. Yahi chaal chalein? Haan ya nahi.`,
+      () => this.play(m));
+  }
+
+  // What to say after the computer's move m (board = the position after m).
+  replyText(m, board = this.chess) {
     const parts = [describeMove(m, 'Computer')];
-    if (this.chess.isGameOver()) parts.push(this.overText());
-    else if (this.chess.inCheck()) parts.push('Aapko check hai!');
+    if (board.isGameOver()) parts.push(this.overText(board));
+    else if (board.inCheck()) parts.push('Aapko check hai!');
     else parts.push('Aapki chaal.');
     return parts.join(' ');
   }
 
-  async computerMove(m = this.pickComputerMove(), text = null) {
-    this.chess.move(m);
+  async computerMove(m = null, text = null) {
+    if (!m) m = await this.pickComputerMove();
+    this.chess.move({ from: m.from, to: m.to, promotion: m.promotion });
     this.app.persist();
     this.render(m);
     return this.app.say(text || this.replyText(m));
   }
 
-  overText() {
-    const c = this.chess;
+  overText(c = this.chess) {
     if (c.isCheckmate()) return c.turn() === 'b' ? 'Checkmate! Aap jeet gaye! Ek aur game?' : 'Checkmate. Computer jeeta. Ek aur game?';
     return 'Game draw hua. Ek aur game?';
   }
@@ -326,6 +355,7 @@ export class ChessScreen {
   }
 
   render(last) {
+    if (typeof document === 'undefined') return; // tests run without a page
     const el = document.getElementById('chess-board');
     if (!el) return;
     const board = this.chess.board();

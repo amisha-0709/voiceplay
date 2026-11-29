@@ -5,6 +5,7 @@ import { Ludo, TRACK, LudoScreen } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
 import { resolveMove, chooseMedium, ChessScreen } from '../public/js/chessgame.js';
 import { voiceScore, isMaleVoice } from '../public/js/speech.js';
+import { parseUci, LEVELS } from '../public/js/engine.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -195,4 +196,40 @@ t('board questions: what is on a square, where is a piece, danger, count', () =>
   assert.equal(cs.answerQuestion(normalise('khatre mein kya hai')), 'Khatre mein, bina bachaav: ghoda e5. Hamle mein, par bachaav hai: pyada c4.');
   assert.equal(cs.quickMatch(normalise('e5 par kya hai')), false);
 });
+t('engine: UCI moves parsed, three levels defined', () => {
+  assert.deepEqual(parseUci('e2e4'), { from: 'e2', to: 'e4', promotion: undefined });
+  assert.deepEqual(parseUci('e7e8q'), { from: 'e7', to: 'e8', promotion: 'q' });
+  assert.equal(parseUci('(none)'), null);
+  assert.deepEqual(Object.keys(LEVELS), ['easy', 'medium', 'hard']);
+  assert.ok(LEVELS.easy.skill < LEVELS.medium.skill && LEVELS.medium.skill < LEVELS.hard.skill);
+  assert.equal(normalise('madhyam').words[0], 'medium');
+});
+// Engine answers are used when present; built-in players take over when it is missing.
+{
+  const asked = [];
+  const app = { settings: { level: 'medium' }, persist() {}, voice: { prefetch() {} }, say: async () => {},
+    ask: async (q, onYes) => { asked.push({ q, onYes }); return true; },
+    engine: { forLevel: async () => ({ from: 'e7', to: 'e5' }), hint: async () => ({ from: 'g1', to: 'f3' }) } };
+  const cs = new ChessScreen(app);
+  cs.chess.move('e4');
+  const viaEngine = await cs.pickComputerMove();
+  cs.chess = new Chess();
+  await cs.handle(normalise('koi acchi chaal batao'));
+  const hintQ = asked[0]?.q;
+  await asked[0].onYes();
+  const afterYes = cs.chess.history()[0];
+  const noEngine = new ChessScreen({ settings: { level: 'hard' } });
+  noEngine.chess = new Chess('r6k/8/8/8/8/8/5PPP/6K1 b - - 0 1');
+  const fallback = await noEngine.pickComputerMove();
+  const askedNoEngine = [];
+  const plain = new ChessScreen({ settings: { level: 'easy' }, ask: async (q) => { askedNoEngine.push(q); return true; } });
+  await plain.hint();
+  t('engine moves and hints, with built-in fallback', () => {
+    assert.equal(viaEngine.san, 'e5');
+    assert.equal(hintQ, 'Salah: ghoda g1 se f3. Yahi chaal chalein? Haan ya nahi.');
+    assert.equal(afterYes, 'Nf3');
+    assert.equal(fallback.san, 'Ra1#');
+    assert.ok(askedNoEngine[0].startsWith('Salah: ') && askedNoEngine[0].endsWith(' Yahi chaal chalein? Haan ya nahi.'));
+  });
+}
 console.log(`\n${passed} tests passed`);

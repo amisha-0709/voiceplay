@@ -40,8 +40,8 @@ Without `SARVAM_API_KEY` the live app works with the browser voice.
 |---|---|
 | Home | "Ludo", "Ludo kholo", "Chess", "Shatranj" |
 | Ludo | "Dice phenko" / "roll" / "chalo" → "Token 4", "chaar", "doosra wala", "jo aage hai", "kaat do", "board batao" |
-| Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "e8 rani" (promotion), "wapas lo" (undo), "aakhri chaal" (last move), "board batao", "ghoda ki kaunsi chaalein hain" |
-| Anywhere | "dobara bolo" (repeat), "dheere bolo" / "tez bolo" (speed), "aasaan" / "mushkil" (computer level), "beep band" / "beep chalu", "awaaz badlo" (next voice), "awaaz sikhao" (voice training), "help", "home" / "menu", "band karo" (exit) |
+| Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "e8 rani" (promotion), "wapas lo" (undo), "aakhri chaal" (last move), "acchi chaal batao" (hint, then "haan" plays it), "e4 par kya hai", "mera ghoda kahan hai", "khatre mein kya hai", "kitne mohre bache hain", "board batao" |
+| Anywhere | "dobara bolo" (repeat), "dheere bolo" / "tez bolo" (speed), "aasaan" / "madhyam" / "mushkil" (computer level), "beep band" / "beep chalu", "awaaz badlo" (next voice), "awaaz sikhao" (voice training), "help", "home" / "menu", "band karo" (exit) |
 
 Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टोकन ४") works too, because Chrome's `hi-IN` recogniser often returns Devanagari.
 
@@ -72,6 +72,10 @@ Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टो�
 
 Cost control: replies are short (max 400 characters), the server caches repeated phrases ("Dice phenko boliye", "Aapki chaal"), and each IP is limited to 60 voice requests a minute. Bulbul v4-flash is about ₹2 per 1,000 characters.
 
+## Chess engine
+
+The computer plays with **Stockfish 19** (lite, single-threaded WASM, about 1.9 MB) running in a Web Worker in the browser: `aasaan` (Skill 0, depth 1), `madhyam` (Skill 6, 0.3 s), `mushkil` (Skill 15, 0.7 s). Hints use full strength for 0.6 s. If the engine cannot load, the built-in players take over automatically. Stockfish is GPL-3.0; its licence and source links are in `public/vendor/stockfish/`.
+
 ## Project structure
 
 ```
@@ -83,7 +87,9 @@ public/
   js/nlu.js         Hindi/English/Hinglish/Devanagari normaliser, fuzzy matching, chess square parsing
   js/ludo.js        Ludo rules, computer opponent, voice controller, board rendering
   js/chessgame.js   spoken-move resolver, computer opponent, voice controller, board rendering
+  js/engine.js      Stockfish worker wrapper: levels, hints, timeouts
   vendor/chess.js   chess rules library (BSD-2, Jeff Hlywa)
+  vendor/stockfish/ Stockfish 19 lite WASM engine (GPL-3.0)
 server.js           Node server for Docker (no dependencies): serves public/ and the voice API
 lib/voice-api.js    voice API shared by Docker and Vercel: /api/config, /api/tts (Sarvam proxy, cache, limits)
 api/config.js, api/tts.js   Vercel serverless functions (same voice API); vercel.json
