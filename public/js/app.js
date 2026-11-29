@@ -1,7 +1,7 @@
 // VoicePlay app shell: home hub, global commands, confirmations, silence and failure handling,
 // voice settings, voice training, save/resume and keeping the screen awake.
 import { Voice, unlockAudio } from './speech.js';
-import { normalise, has, yesNo, cleanText, inLexicon, setUserLexicon } from './nlu.js';
+import { normalise, has, yesNo, firstNumber, cleanText, inLexicon, setUserLexicon } from './nlu.js';
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
 import { Engine } from './engine.js';
@@ -10,7 +10,7 @@ const KNOWN = new Set(['ludo', 'chess', 'dice', 'roll', 'token', 'capture', 'ahe
   'slow', 'home', 'help', 'stop', 'start', 'which', 'moves', 'castle', 'king', 'queen', 'rook', 'bishop', 'knight', 'pawn',
   'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6',
   'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip', 'voice', 'change',
-  'what', 'where', 'howmany', 'left', 'medium', 'hint', 'good']);
+  'what', 'where', 'howmany', 'left', 'medium', 'hint', 'good', 'family', 'people']);
 
 // Voice training: the user repeats these, and we remember how the recogniser hears *their* voice.
 const CALIB = ['Ludo', 'Chess', 'dice phenko', 'haan', 'nahi', 'token chaar', 'doosra', 'ghoda'];
@@ -71,8 +71,8 @@ class App {
     await this.say('Namaste! VoicePlay mein swagat hai. Ludo khelna hai ya Chess?');
   }
 
-  async open(kind) {
-    this.game = kind === 'ludo' ? new LudoScreen(this) : new ChessScreen(this);
+  async open(kind, opts = {}) {
+    this.game = kind === 'ludo' ? new LudoScreen(this, opts) : new ChessScreen(this);
     if (kind === 'chess') this.engine.start().catch(() => {}); // load while the intro is spoken
     this.show(kind);
     this.game.render();
@@ -132,7 +132,7 @@ class App {
 
   isUsersTurn() {
     const g = this.game;
-    if (g instanceof LudoScreen) return g.game.turn === 'green' || g.game.phase === 'over';
+    if (g instanceof LudoScreen) return g.waitingForPerson();
     return g.chess.turn() === 'w' || g.chess.isGameOver();
   }
 
@@ -228,7 +228,12 @@ class App {
       });
     }
     if (this.screen === 'home') {
-      if (has(n, 'ludo')) { await this.open('ludo'); return true; }
+      if (has(n, 'ludo')) {
+        // "family ludo", "parivaar ke saath ludo", "chaar log ludo": 2-4 people on one phone
+        const family = has(n, 'family', 'people');
+        await this.open('ludo', family ? { family, count: firstNumber(n) } : {});
+        return true;
+      }
       if (has(n, 'chess')) { await this.open('chess'); return true; }
       return false;
     }

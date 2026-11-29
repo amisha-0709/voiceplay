@@ -47,9 +47,12 @@ main { flex: 1; padding: 12px; max-width: 720px; width: 100%; margin: 0 auto; }
 .yard-green { background: var(--green); } .yard-red { background: var(--red); }
 .yard-blue { background: var(--blue); } .yard-yellow { background: var(--yellow); }
 .lane-green { background: #7fd9a4; border: 1px solid #ccc; } .lane-red { background: #f3a29c; border: 1px solid #ccc; }
+.lane-blue { background: #9cc0f0; border: 1px solid #ccc; } .lane-yellow { background: #f7df8f; border: 1px solid #ccc; }
 .centre { background: #333; }
 .tok { position: absolute; width: 90%; height: 90%; border-radius: 50%; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: clamp(.8rem, 3vw, 1.3rem); color: #fff; box-shadow: 0 2px 4px #0008; }
 .tok.green { background: #0d7a3e; } .tok.red { background: #b3241b; }
+.tok.blue { background: #1f55b0; } .tok.yellow { background: #a37a00; }
+.tok + .tok { transform: translate(18%, -18%); } /* two tokens on one square stay visible */
 .tok.pick { outline: 4px solid var(--accent); animation: pulse 1s infinite; z-index: 2; }
 
 .chess-board { display: grid; grid-template-columns: 1.4rem repeat(8, 1fr); width: 100%; }

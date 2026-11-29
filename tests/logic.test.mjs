@@ -47,7 +47,7 @@ t('ludo: capture sends opponent home, safe squares protect', () => {
   g.tokens.red[0] = (5 - 26 + 52) % 52; // red token on abs 5
   g.roll(3);
   const m = g.options.find((o) => o.token === 0);
-  assert.deepEqual(m.captures, [0]);
+  assert.deepEqual(m.captures, [{ color: 'red', token: 0 }]);
   g.apply(m);
   assert.equal(g.tokens.red[0], -1);
   assert.equal(g.turn, 'green', 'capture gives extra turn');

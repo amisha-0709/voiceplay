@@ -68,6 +68,8 @@ const LEXICON = {
   kahan: 'where', kaha: 'where', kahaan: 'where', where: 'where', 'कहाँ': 'where', 'कहां': 'where',
   kitne: 'howmany', kitna: 'howmany', kitni: 'howmany', many: 'howmany', 'कितने': 'howmany', 'कितना': 'howmany', 'कितनी': 'howmany',
   bache: 'left', bacha: 'left', bachi: 'left', remaining: 'left', 'बचे': 'left', 'बचा': 'left',
+  family: 'family', parivaar: 'family', pariwar: 'family', parivar: 'family', 'परिवार': 'family',
+  log: 'people', logon: 'people', players: 'people', khiladi: 'people', 'लोग': 'people', 'खिलाड़ी': 'people',
   // chess pieces
   king: 'king', raja: 'king', badshah: 'king', 'राजा': 'king',
   queen: 'queen', rani: 'queen', wazir: 'queen', vazir: 'queen', 'रानी': 'queen', 'वज़ीर': 'queen', 'वजीर': 'queen',
