@@ -115,7 +115,10 @@ export class ChessScreen {
     const r = resolveMove(this.chess, n);
     return !!(r.moves && r.moves.length === 1 && !r.ask);
   }
-  prompt() { return this.pending ? this.pendingQuestion() : 'Aapki chaal?'; }
+  prompt() {
+    if (this.chess.isGameOver()) return 'Game khatam. Ek aur game? Haan boliye.';
+    return this.pending ? this.pendingQuestion() : 'Aapki chaal?';
+  }
 
   pendingQuestion() {
     const p = this.pending;

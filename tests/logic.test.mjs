@@ -1,9 +1,9 @@
 // Run: node tests/logic.test.mjs   (no dependencies)
 import assert from 'node:assert/strict';
 import { normalise, squares, pieces, firstNumber, ordinal, yesNo, setUserLexicon, has } from '../public/js/nlu.js';
-import { Ludo, TRACK } from '../public/js/ludo.js';
+import { Ludo, TRACK, LudoScreen } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
-import { resolveMove, chooseMedium } from '../public/js/chessgame.js';
+import { resolveMove, chooseMedium, ChessScreen } from '../public/js/chessgame.js';
 import { voiceScore, isMaleVoice } from '../public/js/speech.js';
 
 let passed = 0;
@@ -158,5 +158,16 @@ t('voice gender for Hindi verbs (bolunga / bolungi)', () => {
   assert.equal(isMaleVoice('simran_enhi_companion'), false);
   assert.equal(isMaleVoice(null, 'Microsoft Ravi - English (India)'), true);
   assert.equal(isMaleVoice(null, 'Microsoft Heera - English (India)'), false);
+});
+t('after a game ends, the reminder offers a new game (not "Aapki chaal?")', () => {
+  const chess = new ChessScreen({});
+  assert.equal(chess.prompt(), 'Aapki chaal?');
+  chess.chess = new Chess('7k/8/8/8/8/8/5PPP/r5K1 w - - 0 1'); // white is checkmated
+  assert.equal(chess.prompt(), 'Game khatam. Ek aur game? Haan boliye.');
+  const ludo = new LudoScreen({});
+  assert.equal(ludo.prompt(), 'Dice phenko boliye.');
+  ludo.game.phase = 'over';
+  ludo.game.options = [{ token: 1, to: 5, captures: [] }]; // leftover options must not be read out
+  assert.equal(ludo.prompt(), 'Game khatam. Ek aur game? Haan boliye.');
 });
 console.log(`\n${passed} tests passed`);

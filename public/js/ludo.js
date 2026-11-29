@@ -199,6 +199,7 @@ export class LudoScreen {
   }
   prompt() {
     const g = this.game;
+    if (g.phase === 'over') return 'Game khatam. Ek aur game? Haan boliye.';
     return g.phase === 'roll' ? 'Dice phenko boliye.' : this.game.optionText(this.simple);
   }
 
