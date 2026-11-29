@@ -1,6 +1,10 @@
 // VoicePlay language understanding: Hindi (Devanagari + romanised), English and Hinglish.
 // Turns a raw transcript into normalised tokens that the game handlers can match.
 
+export function cleanText(transcript) {
+  return (transcript || '').toLowerCase().replace(/[.,!?'"।]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 const DEVANAGARI_DIGITS = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
 
 // Every spoken variant maps to one canonical word.
@@ -44,6 +48,16 @@ const LEXICON = {
   se: 'from', from: 'from', 'से': 'from',
   castle: 'castle', castling: 'castle', 'कैसल': 'castle', 'कासल': 'castle',
   chhota: 'short', short: 'short', 'छोटा': 'short', lamba: 'long', long: 'long', 'लंबा': 'long',
+  // Phase A: undo, last move, settings, voice training
+  wapas: 'undo', vapas: 'undo', waapas: 'undo', undo: 'undo', 'वापस': 'undo',
+  aakhri: 'last', akhri: 'last', aakhiri: 'last', last: 'last', pichli: 'last', 'आखिरी': 'last', 'आख़िरी': 'last', 'पिछली': 'last',
+  tez: 'fast', fast: 'fast', faster: 'fast', jaldi: 'fast', 'तेज़': 'fast', 'तेज': 'fast', 'जल्दी': 'fast',
+  aasaan: 'easy', asaan: 'easy', aasan: 'easy', asan: 'easy', easy: 'easy', 'आसान': 'easy',
+  mushkil: 'hard', muskil: 'hard', hard: 'hard', medium: 'hard', kathin: 'hard', 'मुश्किल': 'hard', 'कठिन': 'hard',
+  beep: 'beep', bip: 'beep', chime: 'beep', 'बीप': 'beep',
+  chalu: 'on', chaalu: 'on', 'चालू': 'on',
+  sikhao: 'train', sikho: 'train', seekho: 'train', sikhaao: 'train', train: 'train', calibrate: 'train', 'सिखाओ': 'train', 'सीखो': 'train',
+  chhodo: 'skip', chodo: 'skip', skip: 'skip', 'छोड़ो': 'skip', 'छोडो': 'skip',
   // chess pieces
   king: 'king', raja: 'king', badshah: 'king', 'राजा': 'king',
   queen: 'queen', rani: 'queen', wazir: 'queen', vazir: 'queen', 'रानी': 'queen', 'वज़ीर': 'queen', 'वजीर': 'queen',
@@ -71,6 +85,12 @@ function levenshtein(a, b) {
   return dp[a.length][b.length];
 }
 
+// Words this user's voice produces, learnt during voice training ("awaaz sikhao"). Checked first.
+let USER_LEXICON = {};
+export function setUserLexicon(map) { USER_LEXICON = map || {}; }
+export function canonical(word) { return USER_LEXICON[word] || LEXICON[word] || null; }
+export function inLexicon(word) { return Object.prototype.hasOwnProperty.call(LEXICON, word); }
+
 const LATIN_KEYS = Object.keys(LEXICON).filter((k) => /^[a-z]+$/.test(k) && k.length >= 4);
 
 // Returns { words: [...canonical], raw, fuzzy: boolean }
@@ -84,6 +104,7 @@ export function normalise(transcript) {
   const words = [];
   let fuzzy = false;
   for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (USER_LEXICON[w]) { words.push(USER_LEXICON[w]); continue; }
     if (LEXICON[w]) { words.push(LEXICON[w]); continue; }
     if (/^[a-h]$/.test(w) || /^\d+$/.test(w)) { words.push(w); continue; }
     // fuzzy match latin words against the lexicon (e.g. "tokan" -> token)

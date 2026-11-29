@@ -96,8 +96,18 @@ export class Ludo {
     this.options = [];
   }
 
+  toJSON() { return { tokens: this.tokens, turn: this.turn, dice: this.dice, phase: this.phase, winner: this.winner }; }
+  static fromJSON(d) {
+    const g = new Ludo();
+    Object.assign(g, { tokens: d.tokens, turn: d.turn, dice: d.dice, phase: d.phase, winner: d.winner });
+    if (g.phase === 'choose') g.options = g.legalMoves(g.turn, g.dice);
+    return g;
+  }
+
   // Simple computer: capture > leave yard > reach home > safe square > furthest token.
-  chooseAI() {
+  // level "easy" plays a random legal move instead.
+  chooseAI(level = 'hard') {
+    if (level === 'easy') return this.options[Math.floor(this.rng() * this.options.length)];
     const score = (m) => (m.captures.length ? 100 : 0) + (m.to === 0 ? 50 : 0) + (m.to === FINISH ? 40 : 0)
       + (m.to <= 50 && SAFE.has(this.abs(this.turn, m.to)) ? 20 : 0) + m.to / 10;
     return [...this.options].sort((a, b) => score(b) - score(a))[0];
@@ -164,7 +174,29 @@ export class LudoScreen {
   }
 
   intro() { return 'Aap green hain. Dice phenko boliye.'; }
-  help() { return 'Boliye: dice phenko, token number, doosra wala, kaat do, board batao.'; }
+  help() { return 'Boliye: dice phenko, token number, doosra wala, kaat do, board batao, aasaan ya mushkil.'; }
+
+  serialize() { return { kind: 'ludo', state: this.game.toJSON() }; }
+  static restore(app, data) {
+    const s = new LudoScreen(app);
+    s.game = Ludo.fromJSON(data.state);
+    return s;
+  }
+  resumeText() {
+    const g = this.game;
+    if (g.turn !== 'green') return 'Pichla game jaari hai.';
+    return g.phase === 'choose' ? `Pichla game jaari hai. ${NUM_HI[g.dice]} aaya tha. ${g.optionText(this.simple)}` : 'Pichla game jaari hai. Dice phenko.';
+  }
+  async afterResume() { if (this.game.turn === 'red' && this.game.phase !== 'over') await this.next(); }
+
+  // For the interim fast path: "dice phenko" on your roll, or a clear token choice.
+  quickMatch(n) {
+    const g = this.game;
+    if (g.turn !== 'green' || g.phase === 'over' || n.fuzzy) return false;
+    if (g.phase === 'roll') return has(n, 'roll', 'dice');
+    if (has(n, 'board', 'tell')) return false;
+    return !!g.pick(n).move;
+  }
   prompt() {
     const g = this.game;
     return g.phase === 'roll' ? 'Dice phenko boliye.' : this.game.optionText(this.simple);
@@ -192,18 +224,20 @@ export class LudoScreen {
     const g = this.game;
     const { dice, options } = g.roll();
     this.render(true);
+    this.app.persist();
     const who = color === 'green' ? '' : 'Computer: ';
     if (!options.length) {
       await this.app.say(`${who}${NUM_HI[dice]} aaya. Koi chaal nahi.`);
       g.endTurn(false);
       this.render();
+      this.app.persist();
       return this.next();
     }
     if (color === 'green' && options.length > 1) {
       await this.app.say(`${NUM_HI[dice]} aaya. ${g.optionText(this.simple)}`);
       return null;
     }
-    const move = color === 'green' ? options[0] : g.chooseAI();
+    const move = color === 'green' ? options[0] : g.chooseAI(this.app.settings.level);
     if (color === 'green') await this.app.say(`${NUM_HI[dice]} aaya. Token ${move.token + 1} hi chal sakta hai.`);
     return this.move(move);
   }
@@ -213,6 +247,7 @@ export class LudoScreen {
     const color = g.turn;
     const events = g.apply(m);
     this.render();
+    this.app.persist();
     const parts = [];
     if (color === 'green') parts.push(`Token ${m.token + 1} chal raha hai.`);
     else parts.push(`Computer ne token ${m.token + 1} chalaya.`);

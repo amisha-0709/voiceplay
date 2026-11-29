@@ -4,6 +4,30 @@ import { has, squares, pieces, ordinal, PIECE_NAME_HI } from './nlu.js';
 
 const GLYPH = { wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙', bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟' };
 const PIECE_NAME = (p) => PIECE_NAME_HI[p];
+const PROMO_ORDER = ['q', 'n', 'r', 'b']; // order read out: rani, ghoda, haathi, oont
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+// Medium computer: looks one reply ahead. Grabs material, avoids leaving pieces hanging, takes mate in one.
+export function chooseMedium(chess, rng = Math.random) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const m of chess.moves({ verbose: true })) {
+    chess.move(m);
+    let s = (m.captured ? VALUE[m.captured] * 10 : 0) + (m.promotion ? VALUE[m.promotion] * 10 : 0);
+    if (chess.isCheckmate()) s += 1000;
+    else {
+      if (chess.inCheck()) s += 2;
+      if (chess.isDraw()) s -= 5;
+      let threat = 0;
+      for (const r of chess.moves({ verbose: true })) if (r.captured) threat = Math.max(threat, VALUE[r.captured] * 10);
+      s -= threat;
+    }
+    chess.undo();
+    s += rng() * 3;
+    if (s > bestScore) { bestScore = s; best = m; }
+  }
+  return best;
+}
 
 // Resolve spoken words into legal moves. Returns { moves: [...] } (one = clear, many = ask) or { error }.
 export function resolveMove(chess, n) {
@@ -16,6 +40,19 @@ export function resolveMove(chess, n) {
     if (has(n, 'short')) c = c.filter((m) => m.flags.includes('k'));
     if (has(n, 'long')) c = c.filter((m) => m.flags.includes('q'));
     return c.length ? { moves: c, ask: 'castle' } : { error: 'Abhi castling nahi ho sakti.' };
+  }
+
+  // Pawn promotion: "e8 rani", "pyada e8 ghoda banao", or ask which piece if none was named.
+  const target = sq[sq.length - 1];
+  if (target) {
+    const promos = legal.filter((m) => m.promotion && m.to === target && (sq.length < 2 || m.from === sq[0]));
+    const want = pc.find((p) => PROMO_ORDER.includes(p));
+    const ordinaryMoveFits = pc.length === 1 && want && legal.some((m) => !m.promotion && m.piece === want && m.to === target);
+    if (promos.length && !ordinaryMoveFits) {
+      if (want) return { moves: promos.filter((m) => m.promotion === want) };
+      const froms = new Set(promos.map((m) => m.from));
+      if (froms.size === 1) return { moves: promos.filter((m) => m.promotion === 'q'), ask: 'promo', promos };
+    }
   }
 
   let cand = legal;
@@ -45,8 +82,9 @@ export function describeMove(m, who) {
   const name = PIECE_NAME(m.piece);
   if (m.flags.includes('k')) return `${who} ne chhota castle kiya.`;
   if (m.flags.includes('q')) return `${who} ne lamba castle kiya.`;
-  if (m.captured) return `${who} ne ${name} se ${m.to} par ${PIECE_NAME(m.captured)} maara.`;
-  return `${who} ne ${name} ${m.to} par chala.`;
+  const promo = m.promotion ? ` Pyada ${PIECE_NAME(m.promotion)} ban gaya.` : '';
+  if (m.captured) return `${who} ne ${name} se ${m.to} par ${PIECE_NAME(m.captured)} maara.${promo}`;
+  return `${who} ne ${name} ${m.to} par chala.${promo}`;
 }
 
 export class ChessScreen {
@@ -59,12 +97,30 @@ export class ChessScreen {
   }
 
   intro() { return "Aap white hain. Apni chaal boliye, jaise 'knight f3'."; }
-  help() { return 'Boliye: ghoda f3, e2 se e4, castle, board batao, ghoda ki kaunsi chaalein hain.'; }
+  help() { return 'Boliye: ghoda f3, e2 se e4, castle, board batao, wapas lo, aakhri chaal, aasaan ya mushkil.'; }
+
+  serialize() { return { kind: 'chess', pgn: this.chess.pgn() }; }
+  static restore(app, data) {
+    const s = new ChessScreen(app);
+    s.chess.loadPgn(data.pgn || '');
+    return s;
+  }
+  resumeText() { return this.chess.turn() === 'w' ? 'Pichla game jaari hai. Aapki chaal.' : 'Pichla game jaari hai.'; }
+  async afterResume() { if (this.chess.turn() === 'b' && !this.chess.isGameOver()) await this.computerMove(); }
+
+  // For the interim fast path: true only for an unambiguous legal move with a square.
+  quickMatch(n) {
+    if (this.pending || this.chess.isGameOver() || this.chess.turn() !== 'w' || n.fuzzy) return false;
+    if (!squares(n).length || has(n, 'which', 'moves', 'undo', 'last')) return false;
+    const r = resolveMove(this.chess, n);
+    return !!(r.moves && r.moves.length === 1 && !r.ask);
+  }
   prompt() { return this.pending ? this.pendingQuestion() : 'Aapki chaal?'; }
 
   pendingQuestion() {
     const p = this.pending;
     if (p.kind === 'castle') return 'Chhota castle ya lamba?';
+    if (p.kind === 'promo') return 'Pyada kya banega? Rani, ghoda, haathi ya oont?';
     const name = PIECE_NAME(p.moves[0].piece);
     const froms = p.moves.map((m) => m.from);
     return `Kaunsa ${name}, ${froms.slice(0, -1).join(', ')} wala ya ${froms[froms.length - 1]} wala?`;
@@ -78,13 +134,18 @@ export class ChessScreen {
     }
     if (has(n, 'board') || (has(n, 'tell') && !has(n, 'which'))) { await this.app.say(this.describeBoard()); return true; }
     if (has(n, 'which') || has(n, 'moves')) return this.listMoves(n);
+    if (has(n, 'undo')) return this.undo();
+    if (has(n, 'last')) return this.lastMoves();
 
     if (this.pending) {
       const p = this.pending;
       const ord = ordinal(n);
       const sq = squares(n);
       let choice = null;
-      if (ord !== null) choice = p.moves[ord];
+      if (p.kind === 'promo') {
+        const want = ord !== null ? PROMO_ORDER[ord] : pieces(n).find((x) => PROMO_ORDER.includes(x));
+        if (want) choice = p.promos.find((m) => m.promotion === want);
+      } else if (ord !== null) choice = p.moves[ord];
       else if (sq.length) choice = p.moves.find((m) => m.from === sq[0] || m.to === sq[0]);
       else if (p.kind === 'castle' && has(n, 'short')) choice = p.moves.find((m) => m.flags.includes('k'));
       else if (p.kind === 'castle' && has(n, 'long')) choice = p.moves.find((m) => m.flags.includes('q'));
@@ -95,9 +156,35 @@ export class ChessScreen {
     if (r.unknown) return false;
     if (r.error) { await this.app.say(r.error); return 'error'; }
     if (r.moves.length === 1) { this.pending = null; this.simple = false; await this.play(r.moves[0]); return true; }
+    if (r.ask === 'promo') {
+      this.pending = { moves: r.moves, promos: r.promos, kind: 'promo' };
+      this.render();
+      await this.app.say(this.pendingQuestion());
+      return true;
+    }
     this.pending = { moves: r.moves, kind: r.ask === 'castle' ? 'castle' : 'which' };
     this.render();
     await this.app.say(this.pendingQuestion());
+    return true;
+  }
+
+  async undo() {
+    const hist = this.chess.history();
+    if (!hist.length) { await this.app.say('Abhi koi chaal nahi hui.'); return true; }
+    this.chess.undo();
+    if (this.chess.turn() === 'b') this.chess.undo(); // take back the computer's reply and your move
+    this.pending = null;
+    this.render();
+    this.app.persist();
+    await this.app.say('Theek hai, aapki pichli chaal wapas li. Aapki chaal.');
+    return true;
+  }
+
+  async lastMoves() {
+    const hist = this.chess.history({ verbose: true });
+    if (!hist.length) { await this.app.say('Abhi koi chaal nahi hui.'); return true; }
+    const text = hist.slice(-2).map((m) => describeMove(m, m.color === 'w' ? 'Aap' : 'Computer').replace('Aap ne', 'Aapne')).join(' ');
+    await this.app.say(text);
     return true;
   }
 
@@ -113,7 +200,8 @@ export class ChessScreen {
   }
 
   async play(move) {
-    this.chess.move({ from: move.from, to: move.to, promotion: 'q' });
+    this.chess.move({ from: move.from, to: move.to, promotion: move.promotion || 'q' });
+    this.app.persist();
     this.lastPiece = move.piece;
     this.render(move);
     const parts = [describeMove(move, 'Aap').replace('Aap ne', 'Aapne')];
@@ -124,13 +212,18 @@ export class ChessScreen {
     return this.computerMove();
   }
 
-  // Computer: random legal move, preferring captures (beginner-friendly).
+  // Computer: "aasaan" = random legal move preferring captures; "mushkil" = one-move lookahead (chooseMedium).
   async computerMove() {
-    const legal = this.chess.moves({ verbose: true });
-    const caps = legal.filter((m) => m.captured);
-    const pool = caps.length && Math.random() < 0.8 ? caps : legal;
-    const m = pool[Math.floor(Math.random() * pool.length)];
+    let m;
+    if (this.app.settings.level === 'hard') m = chooseMedium(this.chess);
+    else {
+      const legal = this.chess.moves({ verbose: true });
+      const caps = legal.filter((x) => x.captured);
+      const pool = caps.length && Math.random() < 0.8 ? caps : legal;
+      m = pool[Math.floor(Math.random() * pool.length)];
+    }
     this.chess.move(m);
+    this.app.persist();
     this.render(m);
     const parts = [describeMove(m, 'Computer')];
     if (this.chess.isGameOver()) parts.push(this.overText());

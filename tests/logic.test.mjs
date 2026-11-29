@@ -1,9 +1,9 @@
 // Run: node tests/logic.test.mjs   (no dependencies)
 import assert from 'node:assert/strict';
-import { normalise, squares, pieces, firstNumber, ordinal, yesNo } from '../public/js/nlu.js';
+import { normalise, squares, pieces, firstNumber, ordinal, yesNo, setUserLexicon, has } from '../public/js/nlu.js';
 import { Ludo, TRACK } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
-import { resolveMove } from '../public/js/chessgame.js';
+import { resolveMove, chooseMedium } from '../public/js/chessgame.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -104,5 +104,44 @@ t('chess: capture phrase and castling', () => {
   assert.equal(resolveMove(c, normalise('ghoda se oont maaro')).moves[0].san, 'Nxd5');
   assert.equal(resolveMove(c, normalise('castle')).moves.length, 2);
   assert.equal(resolveMove(c, normalise('chhota castle')).moves[0].san, 'O-O');
+});
+t('phase A words: undo, last, settings, training', () => {
+  assert.ok(has(normalise('wapas lo'), 'undo'));
+  assert.ok(has(normalise('aakhri chaal batao'), 'last'));
+  assert.ok(has(normalise('tez bolo'), 'fast'));
+  assert.ok(has(normalise('मुश्किल'), 'hard'));
+  assert.ok(has(normalise('beep band karo'), 'beep'));
+  assert.ok(has(normalise('awaaz sikhao'), 'train'));
+});
+t('user lexicon from voice training wins over defaults', () => {
+  assert.equal(firstNumber(normalise('token kyaar')), null);
+  setUserLexicon({ kyaar: '4' });
+  assert.equal(firstNumber(normalise('token kyaar')), 4);
+  setUserLexicon({});
+});
+t('chess: promotion by voice', () => {
+  const c = new Chess('8/4P3/8/8/8/8/k7/4K3 w - - 0 1');
+  const ask = resolveMove(c, normalise('e8'));
+  assert.equal(ask.ask, 'promo');
+  assert.equal(ask.promos.length, 4);
+  assert.equal(resolveMove(c, normalise('e8 ghoda')).moves[0].promotion, 'n');
+  assert.equal(resolveMove(c, normalise('pyada e8 rani')).moves[0].promotion, 'q');
+  assert.equal(resolveMove(c, normalise('e7 se e8 haathi')).moves[0].promotion, 'r');
+});
+t('chess: medium computer takes free material and mate in one', () => {
+  const free = new Chess('4k3/8/8/3q4/8/8/8/3Q3K b - - 0 1');
+  assert.equal(chooseMedium(free, () => 0).san, 'Qxd1+');
+  const mateIn1 = new Chess('r6k/8/8/8/8/8/5PPP/6K1 b - - 0 1');
+  assert.equal(chooseMedium(mateIn1, () => 0).san, 'Ra1#');
+});
+t('ludo: save and restore mid-turn', () => {
+  const g = new Ludo();
+  g.tokens.green = [5, -1, -1, -1];
+  g.roll(6);
+  const r = Ludo.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
+  assert.equal(r.phase, 'choose');
+  assert.equal(r.dice, 6);
+  assert.equal(r.options.length, 4);
+  assert.deepEqual(r.tokens.green, [5, -1, -1, -1]);
 });
 console.log(`\n${passed} tests passed`);

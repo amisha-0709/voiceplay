@@ -24,8 +24,8 @@ Open **http://localhost:3000** in **Google Chrome**, ideally on Android or deskt
 |---|---|
 | Home | "Ludo", "Ludo kholo", "Chess", "Shatranj" |
 | Ludo | "Dice phenko" / "roll" / "chalo" → "Token 4", "chaar", "doosra wala", "jo aage hai", "kaat do", "board batao" |
-| Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "board batao", "ghoda ki kaunsi chaalein hain" |
-| Anywhere | "dobara bolo" (repeat), "dheere bolo" (slower), "help", "home" / "menu", "band karo" (exit) |
+| Chess | "Knight f3", "ghoda f3", "e2 se e4", "pyada e chaar", "ghoda se oont maaro", "castle", "chhota castle", "e8 rani" (promotion), "wapas lo" (undo), "aakhri chaal" (last move), "board batao", "ghoda ki kaunsi chaalein hain" |
+| Anywhere | "dobara bolo" (repeat), "dheere bolo" / "tez bolo" (speed), "aasaan" / "mushkil" (computer level), "beep band" / "beep chalu", "awaaz sikhao" (voice training), "help", "home" / "menu", "band karo" (exit) |
 
 Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टोकन ४") works too, because Chrome's `hi-IN` recogniser often returns Devanagari.
 
@@ -38,7 +38,12 @@ Hindi in Devanagari (for example "लूडो", "घोड़ा f3", "टो�
 - **Two failed attempts:** simple mode, which offers numbered options ("Pehla / Doosra").
 - **Silence:** options repeat after 10 seconds and a reassurance plays after 30 seconds. Your turn is never skipped.
 - **Mic errors:** a red status dot and an automatic retry every 3 seconds.
-- The app pauses listening while it speaks, so it never hears itself.
+- The app pauses listening while it speaks, so it never hears itself. A soft chime tells the user when it is listening again.
+- **Voice training:** on first launch (or "awaaz sikhao") the user repeats 8 key words. Words the recogniser mishears for *this* voice are remembered on the device and understood from then on.
+- **Faster replies:** a clear, legal command acts on the interim transcript, without waiting for the final result.
+- **Never lose a game:** the game is saved after every move. Next launch asks "Pichla game jaari rakhein?"
+- **Screen stays on** during play (Screen Wake Lock), because a sleeping screen stops the mic.
+- Settings (speech speed, chime, computer level) are spoken, and saved on the device.
 
 ## Project structure
 

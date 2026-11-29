@@ -1,29 +1,52 @@
-// VoicePlay app shell: home hub, global commands, confirmations, silence and failure handling.
-import { Voice } from './speech.js';
-import { normalise, has, yesNo } from './nlu.js';
+// VoicePlay app shell: home hub, global commands, confirmations, silence and failure handling,
+// voice settings, voice training, save/resume and keeping the screen awake.
+import { Voice, unlockAudio } from './speech.js';
+import { normalise, has, yesNo, cleanText, inLexicon, setUserLexicon } from './nlu.js';
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
 
 const KNOWN = new Set(['ludo', 'chess', 'dice', 'roll', 'token', 'capture', 'ahead', 'danger', 'board', 'tell', 'repeat',
   'slow', 'home', 'help', 'stop', 'start', 'which', 'moves', 'castle', 'king', 'queen', 'rook', 'bishop', 'knight', 'pawn',
-  'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6']);
+  'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6',
+  'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip']);
+
+// Voice training: the user repeats these, and we remember how the recogniser hears *their* voice.
+const CALIB = ['Ludo', 'Chess', 'dice phenko', 'haan', 'nahi', 'token chaar', 'doosra', 'ghoda'];
+
+const KEYS = { save: 'vp-save', settings: 'vp-settings', lex: 'vp-user-lexicon', phrases: 'vp-user-phrases', trained: 'vp-trained' };
+const load = (k, fallback) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
+const store = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 class App {
   constructor() {
     this.screen = 'home';
     this.game = null;
-    this.confirm = null; // { question, onYes }
+    this.confirm = null; // { question, onYes, onNo }
+    this.calib = null; // { i } while voice training runs
     this.failures = 0;
     this.busy = false;
     this.silenceTimer = null;
+    this.settings = { rate: 0.9, level: 'easy', chime: true, ...load(KEYS.settings, {}) };
+    this.userLex = load(KEYS.lex, {});
+    this.phrases = load(KEYS.phrases, {});
+    setUserLexicon(this.userLex);
     this.voice = new Voice({
       onHeard: (alts) => this.onHeard(alts),
+      onInterim: (text) => this.onInterim(text),
       onStatus: (s, msg) => this.setStatus(s, msg),
       onCaption: (kind, text) => this.caption(kind, text),
     });
+    this.applySettings();
   }
 
   say(text) { return this.voice.say(text).then(() => this.armSilence()); }
+
+  // ---------- settings ----------
+  applySettings() {
+    this.voice.rate = this.settings.rate;
+    this.voice.chime = this.settings.chime;
+    store(KEYS.settings, this.settings);
+  }
 
   // ---------- screen ----------
   show(name) {
@@ -42,7 +65,31 @@ class App {
     this.show(kind);
     this.game.render();
     this.failures = 0;
+    store(KEYS.save, null); // a new game replaces any unfinished one
     await this.say(this.game.intro());
+  }
+
+  // ---------- save / resume ----------
+  isOver() {
+    const g = this.game;
+    if (!g) return true;
+    return g instanceof LudoScreen ? g.game.phase === 'over' : g.chess.isGameOver();
+  }
+
+  persist() { store(KEYS.save, this.game && !this.isOver() ? this.game.serialize() : null); }
+
+  async resume(save) {
+    try {
+      this.game = save.kind === 'ludo' ? LudoScreen.restore(this, save) : ChessScreen.restore(this, save);
+    } catch {
+      store(KEYS.save, null);
+      return this.say('Pichla game khul nahi paaya. Ludo khelna hai ya Chess?');
+    }
+    this.show(save.kind);
+    this.game.render();
+    this.failures = 0;
+    await this.say(this.game.resumeText());
+    return this.game.afterResume();
   }
 
   setStatus(state, msg) {
@@ -59,7 +106,7 @@ class App {
   armSilence() {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
-    const waitingOnUser = this.screen === 'home' || (this.game && this.isUsersTurn());
+    const waitingOnUser = this.screen === 'home' || this.calib || (this.game && this.isUsersTurn());
     if (!waitingOnUser) return;
     this.silenceTimer = setTimeout(() => {
       if (this.busy || this.voice.speaking) return;
@@ -77,20 +124,37 @@ class App {
   }
 
   currentPrompt() {
+    if (this.calib) return `Boliye: ${CALIB[this.calib.i]}.`;
     if (this.screen === 'home') return 'Ludo ya Chess? Boliye.';
     return this.game.prompt();
   }
 
   // ---------- input ----------
+  applyPhrases(text) { return this.phrases[cleanText(text)] || text; }
+
+  // Interim transcripts: act at once only on an exact, legal game command (saves ~1 second a move).
+  onInterim(text) {
+    if (this.busy || this.voice.speaking || this.confirm || this.calib || !text) return false;
+    const n = normalise(this.applyPhrases(text));
+    let ok = false;
+    if (this.screen === 'home') ok = has(n, 'ludo') !== has(n, 'chess') && n.words.length <= 3;
+    else if (this.game) ok = this.game.quickMatch(n);
+    if (!ok) return false;
+    this.caption('heard', text);
+    this.onHeard([text]);
+    return true;
+  }
+
   async onHeard(alternatives) {
     if (this.busy) return;
     this.busy = true;
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
     try {
+      if (this.calib) { await this.calibHeard(alternatives); return; }
       let result = false;
       let recognisedSomething = false;
-      for (const alt of alternatives) {
+      for (const alt of alternatives.map((a) => this.applyPhrases(a))) {
         const n = normalise(alt);
         if (n.words.some((w) => KNOWN.has(w))) recognisedSomething = true;
         result = await this.route(n);
@@ -117,14 +181,22 @@ class App {
     // A pending yes/no question takes priority.
     if (this.confirm) {
       const yn = yesNo(n);
-      if (yn === 'yes') { const c = this.confirm; this.confirm = null; await c.onYes(); return true; }
-      if (yn === 'no') { this.confirm = null; await this.say(`Theek hai. ${this.currentPrompt()}`); return true; }
+      const c = this.confirm;
+      if (yn === 'yes') { this.confirm = null; await c.onYes(); return true; }
+      if (yn === 'no') {
+        this.confirm = null;
+        if (c.onNo) await c.onNo(); else await this.say(`Theek hai. ${this.currentPrompt()}`);
+        return true;
+      }
     }
     // Global commands work on every screen.
     if (has(n, 'repeat')) { await this.voice.repeat(); return true; }
-    if (has(n, 'slow')) { await this.voice.slower(); return true; }
+    if (await this.settingsCommand(n)) return true;
+    if (has(n, 'train')) { await this.startCalib(); return true; }
     if (has(n, 'help')) {
-      await this.say(this.screen === 'home' ? 'Boliye: Ludo ya Chess. Kabhi bhi: dobara bolo, dheere bolo, home.' : this.game.help());
+      await this.say(this.screen === 'home'
+        ? 'Boliye: Ludo ya Chess. Kabhi bhi: dobara bolo, dheere ya tez bolo, awaaz sikhao, home.'
+        : this.game.help());
       return true;
     }
     if (has(n, 'home') && this.screen !== 'home') {
@@ -146,19 +218,115 @@ class App {
     return this.game.handle(n);
   }
 
-  async ask(question, onYes) {
-    this.confirm = { question, onYes };
+  // "dheere bolo", "tez bolo", "beep band/chalu", "aasaan", "mushkil". Saved for next time.
+  async settingsCommand(n) {
+    const s = this.settings;
+    let reply = null;
+    if (has(n, 'beep')) {
+      if (has(n, 'stop', 'no')) { s.chime = false; reply = 'Theek hai, beep band.'; }
+      else { s.chime = true; reply = 'Theek hai, beep chalu.'; }
+    } else if (has(n, 'slow')) {
+      s.rate = Math.max(0.6, Math.round((s.rate - 0.15) * 100) / 100);
+      reply = s.rate <= 0.6 ? 'Isse dheere nahi bol sakti.' : 'Theek hai, ab dheere bolungi.';
+    } else if (has(n, 'fast')) {
+      s.rate = Math.min(1.35, Math.round((s.rate + 0.15) * 100) / 100);
+      reply = s.rate >= 1.35 ? 'Isse tez nahi bol sakti.' : 'Theek hai, ab thoda tez bolungi.';
+    } else if (has(n, 'easy') && !has(n, 'token')) {
+      s.level = 'easy'; reply = 'Theek hai, computer ab aasaan khelega.';
+    } else if (has(n, 'hard') && !has(n, 'token')) {
+      s.level = 'hard'; reply = 'Theek hai, computer ab mushkil khelega.';
+    }
+    if (!reply) return false;
+    this.applySettings();
+    await this.say(reply);
+    return true;
+  }
+
+  async ask(question, onYes, onNo) {
+    this.confirm = { question, onYes, onNo };
     await this.say(question);
     return true;
   }
 
+  // ---------- voice training ("awaaz sikhao") ----------
+  async startCalib() {
+    this.calib = { i: 0, learned: 0 };
+    await this.say(`Main shabd bolungi, aap wahi doharaiye. Chhodna ho to chhodo boliye. Boliye: ${CALIB[0]}.`);
+  }
+
+  async calibHeard(alts) {
+    const first = normalise(alts[0]);
+    if (has(first, 'skip')) return this.finishCalib();
+    if (has(first, 'repeat')) return this.voice.repeat();
+    const target = CALIB[this.calib.i];
+    const learned = this.learn(alts, target);
+    if (learned) this.calib.learned += 1;
+    this.calib.i += 1;
+    const ack = learned ? 'Yaad rakh liya.' : 'Badhiya.';
+    if (this.calib.i >= CALIB.length) return this.finishCalib(ack);
+    return this.say(`${ack} Ab boliye: ${CALIB[this.calib.i]}.`);
+  }
+
+  // Returns true if we learnt something new about how this user's speech is transcribed.
+  learn(alts, target) {
+    const targetWords = normalise(target).words;
+    const matches = (a) => { const w = normalise(this.applyPhrases(a)).words; return targetWords.every((t) => w.includes(t)); };
+    if (alts.some(matches)) return false; // already understood
+    const heard = cleanText(alts[0]);
+    const hn = normalise(heard);
+    // Never learn a phrase that already means a different command (e.g. hearing "nahi" for "haan").
+    if (!heard || hn.words.some((w) => KNOWN.has(w) && !targetWords.includes(w))) return false;
+    this.phrases[heard] = target;
+    const hw = heard.split(' ');
+    const tw = cleanText(target).split(' ');
+    if (hw.length === tw.length) {
+      hw.forEach((w, i) => {
+        if (w !== tw[i] && !inLexicon(w) && !/^([a-h]|\d+)$/.test(w)) this.userLex[w] = normalise(tw[i]).words[0];
+      });
+    }
+    setUserLexicon(this.userLex);
+    store(KEYS.lex, this.userLex);
+    store(KEYS.phrases, this.phrases);
+    return true;
+  }
+
+  async finishCalib(ack) {
+    const done = this.calib && this.calib.i >= CALIB.length;
+    this.calib = null;
+    store(KEYS.trained, true);
+    const msg = done ? `${ack} Ho gaya! Ab main aapki awaaz behtar samjhungi.` : 'Theek hai, chhod diya.';
+    await this.say(`${msg} ${this.currentPrompt()}`);
+  }
+
+  // ---------- start ----------
+  async keepAwake() {
+    // A sleeping screen stops the mic, and these users cannot tap to wake it.
+    try { if ('wakeLock' in navigator) this.wakeLock = await navigator.wakeLock.request('screen'); } catch { /* not supported */ }
+  }
+
   async begin() {
     document.getElementById('gate').hidden = true;
-    try { localStorage.setItem('vp-mic-ok', '1'); } catch { /* ignore */ }
+    this.started = true;
+    store('vp-mic-ok', 1);
+    unlockAudio();
+    this.keepAwake();
     // Load voices (Chrome loads them asynchronously).
     window.speechSynthesis && window.speechSynthesis.getVoices();
     this.voice.listen();
-    await this.goHome();
+    this.show('home');
+    const save = load(KEYS.save, null);
+    if (save && (save.kind === 'ludo' || save.kind === 'chess')) {
+      const name = save.kind === 'ludo' ? 'Ludo' : 'Chess';
+      return this.ask(`Namaste! Aapka pichla ${name} game adhoora hai. Jaari rakhein? Haan ya nahi.`,
+        () => this.resume(save),
+        async () => { store(KEYS.save, null); await this.say('Theek hai. Ludo khelna hai ya Chess?'); });
+    }
+    if (!load(KEYS.trained, false)) {
+      return this.ask('Namaste! Kya main aapki awaaz seekh loon? Ek minute lagega. Haan ya nahi.',
+        () => this.startCalib(),
+        async () => { store(KEYS.trained, true); await this.say('Theek hai. Ludo khelna hai ya Chess?'); });
+    }
+    return this.goHome();
   }
 }
 
@@ -166,6 +334,9 @@ const app = new App();
 window.voiceplay = app;
 
 document.getElementById('gate-btn').addEventListener('click', () => app.begin());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && app.started) app.keepAwake();
+});
 if (!app.voice.supported) {
   document.getElementById('gate-note').textContent = 'Is browser mein voice support nahi hai. Android par Chrome use karein.';
 }
