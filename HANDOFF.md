@@ -34,6 +34,10 @@ Without a Sarvam key the app falls back to the browser's own voice by design. Th
 | File | What it does |
 |---|---|
 | `public/js/app.js` | App shell: home, global commands, spoken settings, voice training, save/resume, silence reminders |
+| `public/js/ui.js` | Immersive UI layer: screens, voice orb, captions, conversation log, "say this" chips (labels only, nothing is clickable), dashboard, leaderboard, settings, training and result screens |
+| `public/js/profile.js` | Voice signup profile, points (win +50, finished game +20, daily +5, streak +10), badges, leaderboard with seeded demo players |
+| `public/js/pieces.js` | 3D-shaded SVG chess pieces and the 3D dice cube |
+| `public/styles.css` | One page, two layouts: app view under 960px wide (voice dock at the bottom), website view from 960px (top bar + voice panel on the right) |
 | `public/js/speech.js` | Listening (Web Speech API, `hi-IN`), chime, voice choice, Sarvam cloud voice with a 2.5 s fallback to the browser voice |
 | `public/js/nlu.js` | Hinglish and Devanagari word list, fuzzy matching, words learnt in voice training |
 | `public/js/chessgame.js` | Spoken moves, promotion, undo, board questions, hints |
@@ -44,6 +48,12 @@ Without a Sarvam key the app falls back to the browser's own voice by design. Th
 | `tests/` | `logic.test.mjs` (game and parser logic), `server.test.mjs` (server and Vercel function) |
 
 Default voice is Shubh (male; the app uses masculine Hindi verbs for male voices). "awaaz badlo" (change voice) cycles Simran, Ishita, Ritu and Rahul.
+
+## Immersive UI (Dec 2026)
+
+- New look from the approved wireframes (luxury style: Instrument Serif + Manrope, glass panels, violet / rose / gold). Phone = app view, desktop = website view, chosen automatically by screen width.
+- New voice flows: name signup ("Amisha" → "haan", or "demo"), training screen, "leaderboard", "mere points", "settings", "continue" (resume a saved game from home), game-over screen with points and badges.
+- Still voice only: the one tap is the browser's mic permission on the splash screen.
 
 ## Tested so far
 

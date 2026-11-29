@@ -70,6 +70,12 @@ const LEXICON = {
   bache: 'left', bacha: 'left', bachi: 'left', remaining: 'left', 'बचे': 'left', 'बचा': 'left',
   family: 'family', parivaar: 'family', pariwar: 'family', parivar: 'family', 'परिवार': 'family',
   log: 'people', logon: 'people', players: 'people', khiladi: 'people', 'लोग': 'people', 'खिलाड़ी': 'people',
+  // app screens: leaderboard, points, settings, demo account, continue a saved game
+  leaderboard: 'leaderboard', leader: 'leaderboard', ranking: 'leaderboard', 'लीडरबोर्ड': 'leaderboard', 'रैंकिंग': 'leaderboard',
+  points: 'points', point: 'points', ank: 'points', score: 'points', 'पॉइंट': 'points', 'पॉइंट्स': 'points', 'अंक': 'points', 'स्कोर': 'points',
+  settings: 'settings', setting: 'settings', 'सेटिंग': 'settings', 'सेटिंग्स': 'settings',
+  demo: 'demo', 'डेमो': 'demo',
+  continue: 'continue', jaari: 'continue', jari: 'continue', resume: 'continue', 'जारी': 'continue',
   // chess pieces
   king: 'king', raja: 'king', badshah: 'king', 'राजा': 'king',
   queen: 'queen', rani: 'queen', wazir: 'queen', vazir: 'queen', 'रानी': 'queen', 'वज़ीर': 'queen', 'वजीर': 'queen',

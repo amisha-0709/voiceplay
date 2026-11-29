@@ -5,12 +5,16 @@ import { normalise, has, yesNo, firstNumber, cleanText, inLexicon, setUserLexico
 import { LudoScreen } from './ludo.js';
 import { ChessScreen } from './chessgame.js';
 import { Engine } from './engine.js';
+import { UI } from './ui.js';
+import { nameFrom } from './ludo.js';
+import { loadProfile, saveProfile, newProfile, demoProfile, dailyCheckIn, awardGame, rankLine } from './profile.js';
 
 const KNOWN = new Set(['ludo', 'chess', 'dice', 'roll', 'token', 'capture', 'ahead', 'danger', 'board', 'tell', 'repeat',
   'slow', 'home', 'help', 'stop', 'start', 'which', 'moves', 'castle', 'king', 'queen', 'rook', 'bishop', 'knight', 'pawn',
   'first', 'second', 'third', 'yes', 'no', 'short', 'long', '1', '2', '3', '4', '5', '6',
   'undo', 'last', 'fast', 'easy', 'hard', 'beep', 'on', 'train', 'skip', 'voice', 'change',
-  'what', 'where', 'howmany', 'left', 'medium', 'hint', 'good', 'family', 'people']);
+  'what', 'where', 'howmany', 'left', 'medium', 'hint', 'good', 'family', 'people',
+  'leaderboard', 'points', 'settings', 'demo', 'continue']);
 
 // Voice training: the user repeats these, and we remember how the recogniser hears *their* voice.
 const CALIB = ['Ludo', 'Chess', 'dice phenko', 'haan', 'nahi', 'token chaar', 'doosra', 'ghoda'];
@@ -29,23 +33,40 @@ class App {
     this.busy = false;
     this.silenceTimer = null;
     this.engine = new Engine(); // Stockfish, loaded the first time chess opens
+    this.profile = loadProfile();
+    this.signup = null; // { stage: 'name' | 'confirm', name } while a new player says their name
+    this.pendingPoints = null; // spoken with the game-over line
     this.settings = { rate: 0.9, level: 'easy', chime: true, voice: null, speaker: null, ...load(KEYS.settings, {}) };
     this.userLex = load(KEYS.lex, {});
     this.phrases = load(KEYS.phrases, {});
     setUserLexicon(this.userLex);
+    this.ui = new UI(this);
     this.voice = new Voice({
       onHeard: (alts) => this.onHeard(alts),
       onInterim: (text) => this.onInterim(text),
       onStatus: (s, msg) => this.setStatus(s, msg),
       onCaption: (kind, text) => this.caption(kind, text),
-      onVoiceInfo: (label) => { const el = document.getElementById('voice-label'); if (el) el.textContent = `Awaaz: ${label}`; },
+      onVoiceInfo: (label) => {
+        const el = document.getElementById('voice-label');
+        if (el) el.textContent = `Awaaz: ${label}`;
+        if (this.screen === 'settings') this.ui.renderSettings();
+      },
     });
     this.applySettings();
     this.voice.setupCloud(); // Sarvam voice if the server has a key
     this.voice.debug = new URLSearchParams(location.search).has('debug'); // ?debug=1 shows reply timings
   }
 
-  say(text) { return this.voice.say(text).then(() => this.armSilence()); }
+  say(text) {
+    if (this.pendingPoints) {
+      // "... Aap jeet gaye! 80 point mile. Ek aur game?"
+      const pts = this.pendingPoints;
+      this.pendingPoints = null;
+      text = text.includes('Ek aur game?') ? text.replace('Ek aur game?', `${pts} Ek aur game?`) : `${text} ${pts}`;
+    }
+    this.ui.chips();
+    return this.voice.say(text).then(() => this.armSilence());
+  }
 
   // Hindi verbs follow the speaker's gender: g('bolunga', 'bolungi') matches the current voice.
   g(male, female) { return this.voice.isMale() ? male : female; }
@@ -57,18 +78,28 @@ class App {
     this.voice.voiceName = this.settings.voice;
     this.voice.speakerName = this.settings.speaker;
     store(KEYS.settings, this.settings);
+    if (this.ui && this.screen === 'settings') this.ui.renderSettings(this.lastChanged);
   }
+
+  savedGame() {
+    const save = load(KEYS.save, null);
+    return save && (save.kind === 'ludo' || save.kind === 'chess') ? save : null;
+  }
+  isTrained() { return !!load(KEYS.trained, false); }
+  calibWord() { return this.calib ? CALIB[Math.min(this.calib.i, CALIB.length - 1)] : ''; }
 
   // ---------- screen ----------
   show(name) {
     this.screen = name;
-    document.querySelectorAll('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
+    document.querySelectorAll('section[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
+    this.ui.screen(name);
   }
 
   async goHome() {
     this.game = null;
     this.show('home');
-    await this.say('Namaste! VoicePlay mein swagat hai. Ludo khelna hai ya Chess?');
+    const name = this.profile && !this.profile.demo ? ` ${this.profile.name}` : '';
+    await this.say(`Namaste${name}! Ludo khelna hai ya Chess?`);
   }
 
   async open(kind, opts = {}) {
@@ -88,7 +119,40 @@ class App {
     return g instanceof LudoScreen ? g.game.phase === 'over' : g.chess.isGameOver();
   }
 
-  persist() { store(KEYS.save, this.game && !this.isOver() ? this.game.serialize() : null); }
+  persist() {
+    store(KEYS.save, this.game && !this.isOver() ? this.game.serialize() : null);
+    this.checkOver();
+  }
+
+  // ---------- points when a game ends ----------
+  checkOver() {
+    const g = this.game;
+    if (!g || !this.isOver() || !this.profile) return;
+    const board = g instanceof LudoScreen ? g.game : g.chess;
+    if (g.awardedFor === board) return; // once per game
+    g.awardedFor = board;
+    let outcome; let kind; let detail;
+    if (g instanceof LudoScreen) {
+      kind = 'Ludo';
+      outcome = g.family ? 'family' : g.game.winner === 'green' ? 'win' : 'loss';
+      detail = g.family ? `${g.nameOf(g.game.winner)} jeete` : 'vs computer';
+    } else {
+      kind = 'Shatranj';
+      const c = g.chess;
+      outcome = c.isCheckmate() ? (c.turn() === 'b' ? 'win' : 'loss') : 'draw';
+      detail = `${Math.ceil(c.history().length / 2)} chaal · ${{ easy: 'Aasaan', medium: 'Madhyam', hard: 'Mushkil' }[this.settings.level] || 'Aasaan'}`;
+    }
+    const res = awardGame(this.profile, outcome);
+    const name = this.profile.demo ? '' : this.profile.name;
+    const title = outcome === 'win' ? `Shabaash,<br><em>${name || 'champion'}!</em>`
+      : outcome === 'draw' ? 'Barabar <em>mukabla!</em>'
+      : outcome === 'family' ? `Badhai ho, <em>${g.nameOf ? g.nameOf(g.game.winner) : ''}!</em>`
+      : 'Agli baar <em>pakka!</em>';
+    const moved = res.rankAfter < res.rankBefore ? `Rank ${res.rankBefore} → ${res.rankAfter}` : `Rank ${res.rankAfter}`;
+    this.ui.showResult({ kind, detail, outcome, title, coin: outcome === 'win' ? 'Jeet' : outcome === 'draw' ? 'Draw' : 'Khel', lines: res.lines, total: res.total, sum: this.profile.points, badges: res.badges, rankText: moved });
+    const badge = res.badges.length ? ` Naya badge: ${res.badges[0]}.` : '';
+    this.pendingPoints = `${res.total} point mile.${badge}`;
+  }
 
   async resume(save) {
     try {
@@ -106,20 +170,16 @@ class App {
   }
 
   setStatus(state, msg) {
-    const dot = document.getElementById('mic-dot');
-    dot.className = `dot ${state}`;
-    document.getElementById('mic-text').textContent = msg || { listening: `Sun ${this.g('raha', 'rahi')} hoon`, speaking: `Bol ${this.g('raha', 'rahi')} hoon`, error: 'Mic error' }[state];
+    this.ui.status(state, msg || { listening: `Sun ${this.g('raha', 'rahi')} hoon`, speaking: `Bol ${this.g('raha', 'rahi')} hoon`, error: 'Mic error' }[state]);
   }
 
-  caption(kind, text) {
-    document.getElementById(kind === 'heard' ? 'cap-heard' : 'cap-said').textContent = text;
-  }
+  caption(kind, text) { this.ui.caption(kind, text); }
 
   // ---------- silence: repeat options after 10s, reassure after 30s, never skip a turn ----------
   armSilence() {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
-    const waitingOnUser = this.screen === 'home' || this.calib || (this.game && this.isUsersTurn());
+    const waitingOnUser = !this.game || this.calib || this.signup || this.isUsersTurn();
     if (!waitingOnUser) return;
     this.silenceTimer = setTimeout(() => {
       if (this.busy || this.voice.speaking) return;
@@ -138,7 +198,9 @@ class App {
 
   currentPrompt() {
     if (this.calib) return `Boliye: ${CALIB[this.calib.i]}.`;
-    if (this.screen === 'home') return 'Ludo ya Chess? Boliye.';
+    if (this.signup) return this.signup.stage === 'confirm' ? `Kya aapka naam ${this.signup.name} hai? Haan ya nahi.` : 'Apna naam boliye. Ya demo boliye.';
+    if (this.screen === 'bye') return '';
+    if (!this.game) return 'Ludo ya Chess? Boliye.';
     return this.game.prompt();
   }
 
@@ -147,10 +209,10 @@ class App {
 
   // Interim transcripts: act at once only on an exact, legal game command (saves ~1 second a move).
   onInterim(text) {
-    if (this.busy || this.voice.speaking || this.confirm || this.calib || !text) return false;
+    if (this.busy || this.voice.speaking || this.confirm || this.calib || this.signup || !text) return false;
     const n = normalise(this.applyPhrases(text));
     let ok = false;
-    if (this.screen === 'home') ok = has(n, 'ludo') !== has(n, 'chess') && n.words.length <= 3;
+    if (!this.game) ok = has(n, 'ludo') !== has(n, 'chess') && n.words.length <= 3 && !has(n, 'family', 'people');
     else if (this.game) ok = this.game.quickMatch(n);
     if (!ok) return false;
     this.caption('heard', text);
@@ -166,6 +228,7 @@ class App {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
     try {
+      if (this.signup) { await this.signupHeard(alternatives); return; }
       if (this.calib) { await this.calibHeard(alternatives); return; }
       let result = false;
       let recognisedSomething = false;
@@ -211,13 +274,29 @@ class App {
     if (await this.settingsCommand(n)) return true;
     if (has(n, 'train')) { await this.startCalib(); return true; }
     if (has(n, 'help')) {
-      await this.say(this.screen === 'home'
-        ? 'Boliye: Ludo ya Chess. Kabhi bhi: dobara bolo, tez bolo, awaaz badlo, awaaz sikhao, home.'
+      await this.say(!this.game
+        ? 'Boliye: Ludo, Chess, continue, leaderboard ya settings. Kabhi bhi: dobara bolo, tez bolo, awaaz badlo, awaaz sikhao, home.'
         : this.game.help());
       return true;
     }
     if (has(n, 'home') && this.screen !== 'home') {
+      if (!this.game || this.isOver()) { await this.goHome(); return true; }
       return this.ask('Game chhod kar home jaana hai? Haan ya nahi.', () => this.goHome());
+    }
+    // Leaderboard and settings: open the page when no game is running; mid-game, just say the answer.
+    if (has(n, 'leaderboard') || (has(n, 'points') && !has(n, 'token'))) {
+      if (this.game && !this.isOver()) { await this.say(rankLine(this.profile)); return true; }
+      this.game = null;
+      this.show('leaderboard');
+      await this.say(this.leaderboardText());
+      return true;
+    }
+    if (has(n, 'settings')) {
+      if (this.game && !this.isOver()) { await this.say(this.settingsText()); return true; }
+      this.game = null;
+      this.show('settings');
+      await this.say(this.settingsText());
+      return true;
     }
     if (has(n, 'stop')) {
       return this.ask('VoicePlay band karna hai? Haan ya nahi.', async () => {
@@ -227,7 +306,13 @@ class App {
         this.show('bye');
       });
     }
-    if (this.screen === 'home') {
+    if (!this.game) {
+      if (has(n, 'continue')) {
+        const save = this.savedGame();
+        if (!save) { await this.say('Koi adhoora game nahi hai. Ludo ya Chess boliye.'); return true; }
+        await this.resume(save);
+        return true;
+      }
       if (has(n, 'ludo')) {
         // "family ludo", "parivaar ke saath ludo", "chaar log ludo": 2-4 people on one phone
         const family = has(n, 'family', 'people');
@@ -269,6 +354,7 @@ class App {
       s.level = 'hard'; reply = 'Theek hai, computer ab mushkil khelega.';
     }
     if (!reply) return false;
+    this.lastChanged = has(n, 'voice') ? 'voice' : has(n, 'beep') ? 'chime' : has(n, 'slow', 'fast') ? 'rate' : 'level';
     this.applySettings();
     await this.say(reply);
     return true;
@@ -282,7 +368,10 @@ class App {
 
   // ---------- voice training ("awaaz sikhao") ----------
   async startCalib() {
-    this.calib = { i: 0, learned: 0 };
+    const prev = this.screen === 'train' ? this.calib?.prev : this.screen;
+    this.calib = { i: 0, learned: 0, flags: [], prev };
+    this.show('train');
+    this.ui.train(CALIB, 0, []);
     await this.say(`Main shabd ${this.g('bolunga', 'bolungi')}, aap wahi doharaiye. Chhodna ho to chhodo boliye. Boliye: ${CALIB[0]}.`);
   }
 
@@ -293,7 +382,9 @@ class App {
     const target = CALIB[this.calib.i];
     const learned = this.learn(alts, target);
     if (learned) this.calib.learned += 1;
+    this.calib.flags.push(learned);
     this.calib.i += 1;
+    this.ui.train(CALIB, this.calib.i, this.calib.flags);
     const ack = learned ? 'Yaad rakh liya.' : 'Badhiya.';
     if (this.calib.i >= CALIB.length) return this.finishCalib(ack);
     return this.say(`${ack} Ab boliye: ${CALIB[this.calib.i]}.`);
@@ -324,8 +415,10 @@ class App {
 
   async finishCalib(ack) {
     const done = this.calib && this.calib.i >= CALIB.length;
+    const prev = this.calib?.prev;
     this.calib = null;
     store(KEYS.trained, true);
+    this.show(prev && !['signup', 'train', 'gate', 'bye'].includes(prev) ? prev : 'home');
     const msg = done ? `${ack} Ho gaya! Ab main aapki awaaz behtar ${this.g('samjhunga', 'samjhungi')}.` : 'Theek hai, chhod diya.';
     await this.say(`${msg} ${this.currentPrompt()}`);
   }
@@ -347,20 +440,79 @@ class App {
     await this.voice.setupCloud();
     setTimeout(() => this.prewarm(), 3000); // after the first reply has started, whichever screen comes first
     this.voice.listen();
+    if (!this.profile) return this.startSignup();
+    return this.afterProfile();
+  }
+
+  // ---------- voice signup: say your name, confirm with haan / nahi, or say "demo" ----------
+  async startSignup() {
+    this.signup = { stage: 'name', name: null };
+    this.show('signup');
+    this.ui.signupName('…', 'Apna naam boliye.');
+    await this.say('Namaste! VoicePlay mein swagat hai. Aapka naam kya hai? Bas naam boliye. Sirf dekhna ho to demo boliye.');
+  }
+
+  async signupHeard(alts) {
+    const s = this.signup;
+    const n = normalise(this.applyPhrases(alts[0]));
+    if (has(n, 'demo')) return this.finishSignup(demoProfile());
+    if (has(n, 'repeat')) return this.voice.repeat();
+    if (s.stage === 'confirm') {
+      const yn = yesNo(n);
+      if (yn === 'yes') return this.finishSignup(newProfile(s.name));
+      if (yn === 'no') {
+        s.stage = 'name';
+        this.ui.signupName('…', 'Naam dobara boliye. Ya spell karein.');
+        return this.say('Theek hai. Apna naam dobara boliye.');
+      }
+    }
+    if (s.stage === 'name' && yesNo(n)) return this.say('Apna naam boliye. Ya demo boliye.');
+    // A new name, either first time or straight after a wrong guess ("nahi, Amisha").
+    const name = nameFrom(alts[0].replace(/\b(nahi|nahin|no|mera|naam|hai|my|name|is)\b/gi, ' '));
+    if (!name) return this.say('Naam samajh nahi aaya. Dobara boliye.');
+    s.name = name;
+    s.stage = 'confirm';
+    this.ui.signupName(name, 'Sahi hai to “haan” boliye, galat ho to “nahi”.');
+    return this.say(`Kya aapka naam ${name} hai? Haan ya nahi.`);
+  }
+
+  async finishSignup(profile) {
+    this.signup = null;
+    this.profile = profile;
+    saveProfile(profile);
+    if (profile.demo) await this.say('Demo account khul gaya. Isme pehle se kuch points hain.');
+    else await this.say(`Swagat hai, ${profile.name}!`);
+    return this.afterProfile();
+  }
+
+  async afterProfile() {
     this.show('home');
+    dailyCheckIn(this.profile); // +5 once a day, shown in the points pill
+    this.ui.renderProfile();
     const save = load(KEYS.save, null);
     if (save && (save.kind === 'ludo' || save.kind === 'chess')) {
       const name = save.kind === 'ludo' ? 'Ludo' : 'Chess';
-      return this.ask(`Namaste! Aapka pichla ${name} game adhoora hai. Jaari rakhein? Haan ya nahi.`,
+      return this.ask(`Namaste${this.profile.demo ? '' : ` ${this.profile.name}`}! Aapka pichla ${name} game adhoora hai. Jaari rakhein? Haan ya nahi.`,
         () => this.resume(save),
         async () => { store(KEYS.save, null); await this.say('Theek hai. Ludo khelna hai ya Chess?'); });
     }
     if (!load(KEYS.trained, false)) {
-      return this.ask('Namaste! Kya main aapki awaaz seekh loon? Ek minute lagega. Haan ya nahi.',
+      return this.ask('Kya main aapki awaaz seekh loon? Ek minute lagega. Haan ya nahi.',
         () => this.startCalib(),
         async () => { store(KEYS.trained, true); await this.say('Theek hai. Ludo khelna hai ya Chess?'); });
     }
     return this.goHome();
+  }
+
+  leaderboardText() {
+    return `${rankLine(this.profile)} Khelne ke liye Ludo ya Chess boliye.`;
+  }
+
+  settingsText() {
+    const s = this.settings;
+    const rate = s.rate < 0.85 ? 'dheere' : s.rate > 1.0 ? 'tez' : 'normal';
+    const level = { easy: 'aasaan', medium: 'madhyam', hard: 'mushkil' }[s.level] || 'aasaan';
+    return `Speed ${rate}, level ${level}, beep ${s.chime ? 'chalu' : 'band'}. Badalne ke liye boliye, jaise dheere bolo, ya mushkil.`;
   }
 
   // Load the fixed replies' audio in the background after the first tap, so they play instantly later.

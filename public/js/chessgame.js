@@ -1,8 +1,8 @@
 // Chess: you (white) vs computer (black), played entirely by voice.
 import { Chess } from '../vendor/chess.js';
 import { has, squares, pieces, ordinal, PIECE_NAME_HI } from './nlu.js';
+import { pieceSVG } from './pieces.js';
 
-const GLYPH = { wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙', bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟' };
 const PIECE_NAME = (p) => PIECE_NAME_HI[p];
 const PROMO_ORDER = ['q', 'n', 'r', 'b']; // order read out: rani, ghoda, haathi, oont
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -358,24 +358,46 @@ export class ChessScreen {
     if (typeof document === 'undefined') return; // tests run without a page
     const el = document.getElementById('chess-board');
     if (!el) return;
-    const board = this.chess.board();
-    const hi = new Set(this.pending ? this.pending.moves.map((m) => m.from) : []);
-    let html = '';
+    const c = this.chess;
+    const board = c.board();
+    const hist = c.history({ verbose: true });
+    const lm = last || hist[hist.length - 1];
+    const p = this.pending;
+    const glow = new Set(p && p.kind !== 'list' ? p.moves.map((m) => m.from) : []);
+    const tgt = new Set(p ? p.moves.map((m) => m.to) : []);
+    const kingInCheck = c.inCheck() ? board.flat().find((x) => x && x.type === 'k' && x.color === c.turn())?.square : null;
+    let grid = '';
     for (let r = 0; r < 8; r++) {
-      html += `<div class="rank-label">${8 - r}</div>`;
       for (let f = 0; f < 8; f++) {
         const sq = 'abcdefgh'[f] + (8 - r);
-        const p = board[r][f];
-        const dark = (r + f) % 2 === 1;
-        const cls = ['sq', dark ? 'dark' : 'light'];
-        if (last && (last.from === sq || last.to === sq)) cls.push('last');
-        if (hi.has(sq)) cls.push('ask');
-        html += `<div class="${cls.join(' ')}">${p ? GLYPH[p.color + p.type] : ''}</div>`;
+        const pc = board[r][f];
+        const cls = ['cq', (r + f) % 2 === 1 ? 'd' : 'l'];
+        if (lm && (lm.from === sq || lm.to === sq)) cls.push('last');
+        if (glow.has(sq)) cls.push('glow');
+        else if (tgt.has(sq) && !pc) cls.push('tgt');
+        if (sq === kingInCheck) cls.push('check');
+        const svg = pc ? pieceSVG(pc.type, pc.color) : '';
+        grid += `<div class="${cls.join(' ')}" data-sq="${sq}">${lm && lm.to === sq && svg ? svg.replace('class="p3"', 'class="p3 moved"') : svg}</div>`;
       }
     }
-    html += '<div></div>' + 'abcdefgh'.split('').map((f) => `<div class="file-label">${f}</div>`).join('');
-    el.innerHTML = html;
+    el.innerHTML = `<div class="cb-rk">${[8, 7, 6, 5, 4, 3, 2, 1].map((n) => `<span>${n}</span>`).join('')}</div>`
+      + `<div class="cb-grid">${grid}</div>`
+      + `<div class="cb-fl">${'abcdefgh'.split('').map((x) => `<span>${x}</span>`).join('')}</div>`;
     const t = document.getElementById('chess-turn');
-    if (t) t.textContent = this.chess.isGameOver() ? 'Game khatam' : this.chess.turn() === 'w' ? 'Aapki chaal (white)' : 'Computer soch raha hai…';
+    if (t) t.textContent = c.isGameOver() ? 'Game khatam' : c.turn() === 'w' ? (c.inCheck() ? 'Check! Aapki chaal' : 'Aapki chaal') : 'Computer soch raha hai…';
+    const num = document.getElementById('chess-movenum');
+    if (num) num.textContent = `Chaal ${Math.floor(hist.length / 2) + 1}`;
+    const lvl = document.getElementById('chess-level');
+    if (lvl) lvl.textContent = `Kaala · ${{ easy: 'Aasaan', medium: 'Madhyam', hard: 'Mushkil' }[this.app.settings?.level] || 'Aasaan'}`;
+    const mv = document.getElementById('chess-moves');
+    if (mv) {
+      const name = (m) => `${PIECE_NAME(m.piece).replace(/^./, (x) => x.toUpperCase())} ${m.to}`;
+      const rows = [];
+      for (let i = 0; i < hist.length; i += 2) rows.push([i / 2 + 1, hist[i], hist[i + 1]]);
+      const lastMv = hist[hist.length - 1];
+      mv.innerHTML = rows.slice(-7).map(([n, w, b]) => `<span class="n">${n}.</span><span class="${w === lastMv ? 'lastmv' : ''}">${name(w)}</span><span class="${b && b === lastMv ? 'lastmv' : ''}">${b ? name(b) : ''}</span>`).join('')
+        || '<span class="n"></span><span class="small muted" style="grid-column: span 2">Abhi koi chaal nahi</span>';
+    }
+    this.app.ui?.boardRendered(c.isGameOver());
   }
 }
