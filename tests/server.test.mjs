@@ -63,14 +63,14 @@ try {
 } finally { keyed.kill(); }
 
 await t('vercel: config and tts work without a key', async () => {
-  assert.equal(JSON.parse(vercelCall({}, 'config.js', { method: 'GET', headers: {} }).body).tts, 'browser');
-  assert.equal(vercelCall({}, 'tts.js', { method: 'POST', headers: {}, body: { text: 'Namaste' } }).status, 503);
+  assert.equal(JSON.parse(vercelCall({}, 'voice.js', { method: 'GET', headers: {} }).body).tts, 'browser');
+  assert.equal(vercelCall({}, 'voice.js', { method: 'POST', headers: {}, body: { text: 'Namaste' } }).status, 503);
 });
 await t('vercel: with key, parsed body is validated before calling Sarvam', async () => {
   const env = { SARVAM_API_KEY: 'test-key' };
-  assert.equal(JSON.parse(vercelCall(env, 'config.js', { method: 'GET', headers: {} }).body).speakers[0], 'shubh_enhi_companion');
-  assert.equal(vercelCall(env, 'tts.js', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' }, body: { text: '' } }).status, 400);
-  assert.equal(vercelCall(env, 'tts.js', { method: 'GET', headers: {} }).status, 405);
+  assert.equal(JSON.parse(vercelCall(env, 'voice.js', { method: 'GET', headers: {} }).body).speakers[0], 'shubh_enhi_companion');
+  assert.equal(vercelCall(env, 'voice.js', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' }, body: { text: '' } }).status, 400);
+  assert.equal(vercelCall(env, 'voice.js', { method: 'GET', headers: {} }).status, 200); // GET = config
 });
 
 console.log(`\n${passed} server tests passed`);

@@ -3,6 +3,7 @@
 // Speaking uses Sarvam Bulbul through our server when SARVAM_API_KEY is set, else the browser's own voice.
 
 const CONFIDENCE_MIN = 0.6;
+const CLOUD_WAIT_MS = 2500; // if Sarvam has not answered by then, say this reply with the browser voice
 
 // Short two-note chime that tells the user "your turn to speak".
 let audioCtx = null;
@@ -206,7 +207,7 @@ export class Voice {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text, speaker, pace }),
-        signal: AbortSignal.timeout(4000), // fail fast to the browser voice
+        signal: AbortSignal.timeout(8000), // keeps filling the cache even after we gave up waiting
       });
       if (!r.ok) throw new Error(`tts ${r.status}`);
       return audioCtx.decodeAudioData(await r.arrayBuffer());
@@ -229,13 +230,29 @@ export class Voice {
     u.onerror = done;
     // Safety net: some browsers never fire onend.
     setTimeout(done, 1500 + text.length * 90 / this.rate);
-    u.onstart = () => this.markAudio('browser');
+    const reason = this.browserReason;
+    this.browserReason = null;
+    u.onstart = () => this.markAudio(reason ? `browser, cloud ${reason}` : 'browser');
     window.speechSynthesis.speak(u);
   }
 
   speakCloud(text, done, token) {
     const fetchStart = performance.now();
+    let settled = false; // cloud audio started, or we switched to the browser voice
+    const fallback = (why) => {
+      if (settled) return;
+      settled = true;
+      console.warn(`[VoicePlay] cloud voice ${why}; using the browser voice for this reply`);
+      if (this.utterId !== token) { done(); return; }
+      this.browserReason = why;
+      this.speakBrowser(text, done);
+    };
+    const slow = setTimeout(() => fallback(`slow (no audio after ${CLOUD_WAIT_MS} ms)`), CLOUD_WAIT_MS);
     this.fetchCloud(text).then((buf) => {
+      clearTimeout(slow);
+      this.cloud.fails = 0;
+      if (settled) return; // too late for this reply, but the audio is cached for next time
+      settled = true;
       this.lastFetchCached = performance.now() - fetchStart < 30; // already fetched or prefetched
       if (this.utterId !== token) { done(); return; }
       const src = audioCtx.createBufferSource();
@@ -245,14 +262,13 @@ export class Voice {
       if (this.current) this.current.stop = () => { try { src.stop(); } catch { /* ended */ } };
       src.start();
       this.markAudio(this.lastFetchCached ? 'cache' : 'cloud');
-      this.cloud.fails = 0;
       setTimeout(done, buf.duration * 1000 + 3000);
-    }).catch(() => {
-      // Any cloud problem (no internet, quota, slow): say it with the browser voice instead.
+    }).catch((e) => {
+      // A real error (no internet, quota, server error). Slowness alone never turns the cloud voice off.
+      clearTimeout(slow);
       this.cloud.fails += 1;
       if (!this.usingCloud()) this.reportVoice();
-      if (this.utterId !== token) { done(); return; }
-      this.speakBrowser(text, done);
+      fallback(`failed (${e.name === 'TimeoutError' ? 'timeout' : e.message})`);
     });
   }
 

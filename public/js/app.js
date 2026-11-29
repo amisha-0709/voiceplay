@@ -157,6 +157,7 @@ class App {
     if (this.busy) return;
     this.busy = true;
     this.voice.markHeard();
+    const replyBefore = this.voice.utterId;
     clearTimeout(this.silenceTimer);
     clearTimeout(this.longSilence);
     try {
@@ -181,6 +182,8 @@ class App {
         await this.say(this.game.enterSimpleMode());
       }
     } finally {
+      // Nothing was said (e.g. TV noise ignored): don't let a later reminder count as this reply's delay.
+      if (this.voice.utterId === replyBefore) this.voice.heardAt = null;
       this.busy = false;
       this.armSilence();
     }

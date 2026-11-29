@@ -10,5 +10,15 @@
   },
   "regions": [
     "bom1"
+  ],
+  "rewrites": [
+    {
+      "source": "/api/config",
+      "destination": "/api/voice"
+    },
+    {
+      "source": "/api/tts",
+      "destination": "/api/voice"
+    }
   ]
 }
