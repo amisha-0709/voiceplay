@@ -48,6 +48,17 @@ export function voiceScore(v) {
 export function shortVoiceName(v) {
   return v.name.replace(/^(Microsoft|Google|Apple)\s+/i, '').replace(/\s*[-(].*$/, '').replace(/\s+Online.*$/i, '').trim() || v.name;
 }
+// Male voices, so the app can say "bolunga" instead of "bolungi" (Hindi verbs follow the speaker's gender).
+const MALE_SPEAKERS = new Set(['shubh', 'rahul', 'aditya', 'amit', 'ashutosh', 'kabir', 'manan', 'sumit', 'tarun', 'aayan',
+  'anand', 'mohit', 'rohan', 'dev', 'varun', 'ratan', 'sunny', 'mani', 'gokul', 'vijay', 'rehan', 'soham', 'advait', 'ashok',
+  'mahesh', 'kunal', 'nachiket', 'girish', 'mukul', 'vaibhav', 'vipul', 'chirag', 'aryaman', 'arnab', 'bimal', 'ashwin',
+  'deven', 'kalpit', 'ojas', 'rustom', 'sarang', 'bhavik', 'chetan', 'nilesh', 'harpreet', 'jaspal', 'aravind', 'manan']);
+const MALE_DEVICE_VOICE = /\b(ravi|hemant|madhur|prabhat|david|mark|george|guy|rishi)\b/i;
+export function isMaleVoice(cloudSpeaker, deviceVoiceName) {
+  if (cloudSpeaker) return MALE_SPEAKERS.has(cloudSpeaker.split('_')[0]);
+  return MALE_DEVICE_VOICE.test(deviceVoiceName || '');
+}
+
 // "simran_enhi_companion" -> "Simran"
 export const speakerLabel = (s) => s.split('_')[0].replace(/^./, (c) => c.toUpperCase());
 
@@ -148,6 +159,7 @@ export class Voice {
     return v ? shortVoiceName(v) : 'browser';
   }
   reportVoice() { this.onVoiceInfo(this.voiceLabel()); }
+  isMale() { return this.usingCloud() ? isMaleVoice(this.cloudSpeaker()) : isMaleVoice(null, this.currentVoice()?.name); }
 
   // Ask our server whether a Sarvam key is set. Safe to call many times.
   setupCloud() {

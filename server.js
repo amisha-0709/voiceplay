@@ -12,7 +12,7 @@ const KEY = /^your-/i.test(RAW_KEY) ? '' : RAW_KEY; // the .env.example placehol
 const MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash';
 // Hinglish ("enhi") and Hindi conversational voices. The first one is the default.
 const SPEAKERS = (process.env.SARVAM_SPEAKERS
-  || 'simran_enhi_companion,shubh_enhi_companion,ishita_enhi_companion,ritu_hi_conversation,rahul_hi_conversational')
+  || 'shubh_enhi_companion,simran_enhi_companion,ishita_enhi_companion,ritu_hi_conversation,rahul_hi_conversational')
   .split(',').map((s) => s.trim()).filter(Boolean);
 const MAX_TEXT = 400; // VoicePlay replies are short; this also limits cost if the link is abused
 const PER_MINUTE = 60; // per client IP

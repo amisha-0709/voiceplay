@@ -43,6 +43,9 @@ class App {
 
   say(text) { return this.voice.say(text).then(() => this.armSilence()); }
 
+  // Hindi verbs follow the speaker's gender: g('bolunga', 'bolungi') matches the current voice.
+  g(male, female) { return this.voice.isMale() ? male : female; }
+
   // ---------- settings ----------
   applySettings() {
     this.voice.rate = this.settings.rate;
@@ -99,7 +102,7 @@ class App {
   setStatus(state, msg) {
     const dot = document.getElementById('mic-dot');
     dot.className = `dot ${state}`;
-    document.getElementById('mic-text').textContent = msg || { listening: 'Sun rahi hoon', speaking: 'Bol rahi hoon', error: 'Mic error' }[state];
+    document.getElementById('mic-text').textContent = msg || { listening: `Sun ${this.g('raha', 'rahi')} hoon`, speaking: `Bol ${this.g('raha', 'rahi')} hoon`, error: 'Mic error' }[state];
   }
 
   caption(kind, text) {
@@ -117,7 +120,7 @@ class App {
       this.voice.say(this.confirm ? this.confirm.question : this.currentPrompt());
     }, 10000);
     this.longSilence = setTimeout(() => {
-      if (!this.busy && !this.voice.speaking) this.voice.say('Main intezaar kar rahi hoon. Jab chahein boliye.');
+      if (!this.busy && !this.voice.speaking) this.voice.say(`Main intezaar kar ${this.g('raha', 'rahi')} hoon. Jab chahein boliye.`);
     }, 30000);
   }
 
@@ -239,10 +242,10 @@ class App {
       else { s.chime = true; reply = 'Theek hai, beep chalu.'; }
     } else if (has(n, 'slow')) {
       s.rate = Math.max(0.6, Math.round((s.rate - 0.15) * 100) / 100);
-      reply = s.rate <= 0.6 ? 'Isse dheere nahi bol sakti.' : 'Theek hai, ab dheere bolungi.';
+      reply = s.rate <= 0.6 ? `Isse dheere nahi bol ${this.g('sakta', 'sakti')}.` : `Theek hai, ab dheere ${this.g('bolunga', 'bolungi')}.`;
     } else if (has(n, 'fast')) {
       s.rate = Math.min(1.35, Math.round((s.rate + 0.15) * 100) / 100);
-      reply = s.rate >= 1.35 ? 'Isse tez nahi bol sakti.' : 'Theek hai, ab thoda tez bolungi.';
+      reply = s.rate >= 1.35 ? `Isse tez nahi bol ${this.g('sakta', 'sakti')}.` : `Theek hai, ab thoda tez ${this.g('bolunga', 'bolungi')}.`;
     } else if (has(n, 'easy') && !has(n, 'token')) {
       s.level = 'easy'; reply = 'Theek hai, computer ab aasaan khelega.';
     } else if (has(n, 'hard') && !has(n, 'token')) {
@@ -263,7 +266,7 @@ class App {
   // ---------- voice training ("awaaz sikhao") ----------
   async startCalib() {
     this.calib = { i: 0, learned: 0 };
-    await this.say(`Main shabd bolungi, aap wahi doharaiye. Chhodna ho to chhodo boliye. Boliye: ${CALIB[0]}.`);
+    await this.say(`Main shabd ${this.g('bolunga', 'bolungi')}, aap wahi doharaiye. Chhodna ho to chhodo boliye. Boliye: ${CALIB[0]}.`);
   }
 
   async calibHeard(alts) {
@@ -306,7 +309,7 @@ class App {
     const done = this.calib && this.calib.i >= CALIB.length;
     this.calib = null;
     store(KEYS.trained, true);
-    const msg = done ? `${ack} Ho gaya! Ab main aapki awaaz behtar samjhungi.` : 'Theek hai, chhod diya.';
+    const msg = done ? `${ack} Ho gaya! Ab main aapki awaaz behtar ${this.g('samjhunga', 'samjhungi')}.` : 'Theek hai, chhod diya.';
     await this.say(`${msg} ${this.currentPrompt()}`);
   }
 

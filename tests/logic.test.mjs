@@ -4,7 +4,7 @@ import { normalise, squares, pieces, firstNumber, ordinal, yesNo, setUserLexicon
 import { Ludo, TRACK } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
 import { resolveMove, chooseMedium } from '../public/js/chessgame.js';
-import { voiceScore } from '../public/js/speech.js';
+import { voiceScore, isMaleVoice } from '../public/js/speech.js';
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -151,5 +151,12 @@ t('voice choice: natural Hindi > Google Hindi > Hindi > Indian English, never US
     v('Google हिन्दी', 'hi-IN', false), v('Microsoft Swara Online (Natural)', 'hi-IN', false)]
     .filter((x) => voiceScore(x) >= 0).sort((a, b) => voiceScore(b) - voiceScore(a)).map((x) => x.name);
   assert.deepEqual(ranked, ['Microsoft Swara Online (Natural)', 'Google हिन्दी', 'Microsoft Kalpana', 'Microsoft Ravi']);
+});
+t('voice gender for Hindi verbs (bolunga / bolungi)', () => {
+  assert.equal(isMaleVoice('shubh_enhi_companion'), true);
+  assert.equal(isMaleVoice('rahul_hi_conversational'), true);
+  assert.equal(isMaleVoice('simran_enhi_companion'), false);
+  assert.equal(isMaleVoice(null, 'Microsoft Ravi - English (India)'), true);
+  assert.equal(isMaleVoice(null, 'Microsoft Heera - English (India)'), false);
 });
 console.log(`\n${passed} tests passed`);

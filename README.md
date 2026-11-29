@@ -15,7 +15,7 @@ docker compose up --build
 Open **http://localhost:3000** in **Google Chrome**, ideally on Android or desktop.
 
 - No API keys and no `.env` are needed. Speech recognition uses the browser's built-in Web Speech API, and replies use the browser's own voice.
-- **Optional natural voice:** copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. Replies then use **Sarvam Bulbul** (`bulbul:v4-flash`, Hinglish voices such as Simran and Shubh), and the header shows "Awaaz: Simran (Sarvam)". If Sarvam fails (no internet, quota, slow), the app falls back to the browser voice by itself.
+- **Optional natural voice:** copy `.env.example` to `.env`, set `SARVAM_API_KEY`, and run `docker compose up --build` again. Replies then use **Sarvam Bulbul** (`bulbul:v4-flash`, Hinglish voices; the VoicePlay voice is Shubh), and the header shows "Awaaz: Shubh (Sarvam)". If Sarvam fails (no internet, quota, slow), the app falls back to the browser voice by itself.
 - Without Docker: `node server.js` (Node 20+, no `npm install` needed). Tests: `npm test`.
 - The microphone works on `localhost` or HTTPS only, which is a browser rule.
 - **No mic?** Open `http://localhost:3000/?test=1` to get a test box. Text typed there goes through exactly the same voice pipeline.
