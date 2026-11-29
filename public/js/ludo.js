@@ -1,6 +1,7 @@
 // Ludo, played entirely by voice.
 // Single player: you (green) vs the computer (red). Family: 2-4 people on one phone, each speaking on their turn.
 import { has, firstNumber, ordinal, cleanText } from './nlu.js';
+import { diceHTML } from './pieces.js';
 
 // 52-cell outer track on a 15x15 grid, starting at green's start square and going clockwise.
 export const TRACK = (() => {
@@ -402,26 +403,37 @@ export class LudoScreen {
     const el = document.getElementById('ludo-board');
     if (!el) return;
     const g = this.game;
-    const cells = [];
+    const cells = ['<div class="ludo-centre"></div>'];
     const trackIndex = new Map(TRACK.map(([r, c], i) => [`${r},${c}`, i]));
+    const starts = new Map(Object.entries(PLAYERS).map(([color, p]) => [p.start, color]));
+    const spots = new Set(Object.values(PLAYERS).flatMap((p) => p.yard.map(([r, c]) => `${r},${c}`)));
+    const inner = (r, c) => [1, 2, 3, 4, 10, 11, 12, 13].includes(r) && [1, 2, 3, 4, 10, 11, 12, 13].includes(c);
     for (let r = 0; r < 15; r++) {
       for (let c = 0; c < 15; c++) {
         let cls = 'cell';
         const ti = trackIndex.get(`${r},${c}`);
-        if (ti !== undefined) cls += SAFE.has(ti) ? ' track safe' : ' track';
-        else if (r < 6 && c < 6) cls += ' yard-green';
-        else if (r > 8 && c > 8) cls += ' yard-red';
-        else if (r < 6 && c > 8) cls += ' yard-blue';
-        else if (r > 8 && c < 6) cls += ' yard-yellow';
+        if (ti !== undefined) {
+          cls += SAFE.has(ti) ? ' track safe' : ' track';
+          if (starts.has(ti)) cls += ` start-${starts.get(ti)}`;
+        } else if (r < 6 && c < 6) cls += inner(r, c) ? ' yard-in' : ' yard-green';
+        else if (r > 8 && c > 8) cls += inner(r, c) ? ' yard-in' : ' yard-red';
+        else if (r < 6 && c > 8) cls += inner(r, c) ? ' yard-in' : ' yard-blue';
+        else if (r > 8 && c < 6) cls += inner(r, c) ? ' yard-in' : ' yard-yellow';
         else if (r === 7 && c >= 1 && c <= 6) cls += ' lane-green';
         else if (r === 7 && c >= 8 && c <= 13) cls += ' lane-red';
         else if (c === 7 && r >= 1 && r <= 6) cls += ' lane-blue';
         else if (c === 7 && r >= 8 && r <= 13) cls += ' lane-yellow';
         else if (r >= 6 && r <= 8 && c >= 6 && c <= 8) cls += ' centre';
-        cells.push(`<div class="${cls}" data-rc="${r},${c}">${ti !== undefined && SAFE.has(ti) ? '★' : ''}</div>`);
+        if (spots.has(`${r},${c}`)) cls += ' spot';
+        cells.push(`<div class="${cls}" data-rc="${r},${c}"></div>`);
       }
     }
     el.innerHTML = cells.join('');
+    // Unused colours fade out so a 1 vs 1 board reads at a glance.
+    el.querySelectorAll('.yard-green,.yard-blue,.yard-red,.yard-yellow').forEach((cell) => {
+      const color = cell.className.match(/yard-(\w+)/)[1];
+      if (!g.players.includes(color)) cell.style.opacity = '.35';
+    });
     if (!this.setup) {
       g.players.forEach((color) => {
         g.tokens[color].forEach((rel, i) => {
@@ -432,12 +444,29 @@ export class LudoScreen {
         });
       });
     }
+    const players = document.getElementById('ludo-players');
+    if (players) {
+      players.innerHTML = g.players.map((color) => {
+        const home = g.tokens[color].filter((x) => x === FINISH).length;
+        const name = this.setup && !this.seats[color] ? capital(PLAYERS[color].hi) : this.nameOf(color);
+        return `<div class="player${color === g.turn && !g.winner ? ' turn' : ''}"><span class="tok ${color}" style="width:34px;height:34px;font-size:14px">${name[0]}</span>`
+          + `<div><b>${name} · ${capital(PLAYERS[color].hi)}</b><span class="small">Ghar: ${home} / 4</span></div></div>`;
+      }).join('');
+    }
     const d = document.getElementById('ludo-dice');
-    if (d) { d.textContent = g.dice ? `🎲 ${g.dice}` : '🎲'; d.classList.toggle('roll', rolling); }
+    if (d) {
+      d.innerHTML = diceHTML(g.dice || 5);
+      d.classList.remove('roll');
+      if (rolling) { void d.offsetWidth; d.classList.add('roll'); }
+    }
+    const dt = document.getElementById('ludo-dice-text');
+    if (dt) dt.textContent = g.dice ? `${NUM_HI[g.dice]} aaya` : 'Dice phenko';
     const t = document.getElementById('ludo-turn');
-    if (!t) return;
-    if (this.setup) t.textContent = 'Khiladi taiyaar ho rahe hain…';
-    else if (!this.family) t.textContent = g.winner ? (g.winner === 'green' ? 'Aap jeete!' : 'Computer jeeta') : g.turn === 'green' ? 'Aapki baari (green)' : 'Computer ki baari (red)';
-    else t.textContent = g.winner ? `${this.nameOf(g.winner)} jeete!` : `${this.nameOf(g.turn)} ki baari (${PLAYERS[g.turn].hi})`;
+    if (t) {
+      if (this.setup) t.textContent = 'Khiladi taiyaar ho rahe hain…';
+      else if (!this.family) t.textContent = g.winner ? (g.winner === 'green' ? 'Aap jeete!' : 'Computer jeeta') : g.turn === 'green' ? 'Aapki baari (hara)' : 'Computer ki baari (laal)';
+      else t.textContent = g.winner ? `${this.nameOf(g.winner)} jeete!` : `${this.nameOf(g.turn)} ki baari (${PLAYERS[g.turn].hi})`;
+    }
+    this.app.ui?.boardRendered(g.phase === 'over');
   }
 }
