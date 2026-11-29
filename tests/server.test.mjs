@@ -1,6 +1,13 @@
 // Run: node tests/server.test.mjs   Starts the server without a key and with a fake key. No network calls to Sarvam.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+
+// Vercel functions, one child process per environment (env vars are read when the module loads).
+function vercelCall(env, file, req) {
+  const out = execFileSync(process.execPath, ['tests/vercel-call.mjs', file, JSON.stringify(req)],
+    { env: { ...process.env, SARVAM_API_KEY: '', VERCEL: '1', ...env } });
+  return JSON.parse(String(out));
+}
 
 let passed = 0;
 const t = async (name, fn) => { await fn(); passed++; console.log('ok -', name); };
@@ -54,5 +61,16 @@ try {
     assert.equal((await post(3903, { text: 'a'.repeat(401) })).status, 400);
   });
 } finally { keyed.kill(); }
+
+await t('vercel: config and tts work without a key', async () => {
+  assert.equal(JSON.parse(vercelCall({}, 'config.js', { method: 'GET', headers: {} }).body).tts, 'browser');
+  assert.equal(vercelCall({}, 'tts.js', { method: 'POST', headers: {}, body: { text: 'Namaste' } }).status, 503);
+});
+await t('vercel: with key, parsed body is validated before calling Sarvam', async () => {
+  const env = { SARVAM_API_KEY: 'test-key' };
+  assert.equal(JSON.parse(vercelCall(env, 'config.js', { method: 'GET', headers: {} }).body).speakers[0], 'shubh_enhi_companion');
+  assert.equal(vercelCall(env, 'tts.js', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' }, body: { text: '' } }).status, 400);
+  assert.equal(vercelCall(env, 'tts.js', { method: 'GET', headers: {} }).status, 405);
+});
 
 console.log(`\n${passed} server tests passed`);

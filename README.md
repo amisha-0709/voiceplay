@@ -20,6 +20,20 @@ Open **http://localhost:3000** in **Google Chrome**, ideally on Android or deskt
 - The microphone works on `localhost` or HTTPS only, which is a browser rule.
 - **No mic?** Open `http://localhost:3000/?test=1` to get a test box. Text typed there goes through exactly the same voice pipeline.
 
+## Deploy on Vercel (live link)
+
+The same code deploys to Vercel with no changes: `public/` is served as static files and `api/config.js`, `api/tts.js` run the voice API as serverless functions (`vercel.json`). Vercel gives HTTPS, which browsers require for the microphone.
+
+```bash
+npx vercel login
+npx vercel --prod
+# optional natural voice: add the key, then deploy again
+npx vercel env add SARVAM_API_KEY production
+npx vercel --prod
+```
+
+Without `SARVAM_API_KEY` the live app works with the browser voice.
+
 ## How to play (just speak)
 
 | Screen | Say |
@@ -70,7 +84,9 @@ public/
   js/ludo.js        Ludo rules, computer opponent, voice controller, board rendering
   js/chessgame.js   spoken-move resolver, computer opponent, voice controller, board rendering
   vendor/chess.js   chess rules library (BSD-2, Jeff Hlywa)
-server.js           Node server (no dependencies): serves public/, /api/config, /api/tts (Sarvam proxy + cache)
+server.js           Node server for Docker (no dependencies): serves public/ and the voice API
+lib/voice-api.js    voice API shared by Docker and Vercel: /api/config, /api/tts (Sarvam proxy, cache, limits)
+api/config.js, api/tts.js   Vercel serverless functions (same voice API); vercel.json
 tests/logic.test.mjs   parser + game logic tests
 tests/server.test.mjs  server tests (no key, placeholder key, fake key)
 Dockerfile, docker-compose.yml, .env.example
