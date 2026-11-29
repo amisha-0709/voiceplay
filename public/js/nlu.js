@@ -60,6 +60,11 @@ const LEXICON = {
   chhodo: 'skip', chodo: 'skip', skip: 'skip', 'छोड़ो': 'skip', 'छोडो': 'skip',
   awaaz: 'voice', aawaz: 'voice', awaz: 'voice', voice: 'voice', 'आवाज़': 'voice', 'आवाज': 'voice',
   badlo: 'change', badliye: 'change', badal: 'change', change: 'change', 'बदलो': 'change', 'बदलिए': 'change',
+  // board questions ("e4 par kya hai", "mera ghoda kahan hai", "kitne mohre bache hain")
+  kya: 'what', kyaa: 'what', what: 'what', 'क्या': 'what',
+  kahan: 'where', kaha: 'where', kahaan: 'where', where: 'where', 'कहाँ': 'where', 'कहां': 'where',
+  kitne: 'howmany', kitna: 'howmany', kitni: 'howmany', many: 'howmany', 'कितने': 'howmany', 'कितना': 'howmany', 'कितनी': 'howmany',
+  bache: 'left', bacha: 'left', bachi: 'left', remaining: 'left', 'बचे': 'left', 'बचा': 'left',
   // chess pieces
   king: 'king', raja: 'king', badshah: 'king', 'राजा': 'king',
   queen: 'queen', rani: 'queen', wazir: 'queen', vazir: 'queen', 'रानी': 'queen', 'वज़ीर': 'queen', 'वजीर': 'queen',

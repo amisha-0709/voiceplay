@@ -97,7 +97,7 @@ export class ChessScreen {
   }
 
   intro() { return "Aap white hain. Apni chaal boliye, jaise 'knight f3'."; }
-  help() { return 'Boliye: ghoda f3, e2 se e4, castle, board batao, wapas lo, aakhri chaal, aasaan ya mushkil.'; }
+  help() { return 'Boliye: ghoda f3, e2 se e4, wapas lo, e4 par kya hai, ghoda kahan hai, khatre mein kya hai.'; }
 
   serialize() { return { kind: 'chess', pgn: this.chess.pgn() }; }
   static restore(app, data) {
@@ -111,7 +111,7 @@ export class ChessScreen {
   // For the interim fast path: true only for an unambiguous legal move with a square.
   quickMatch(n) {
     if (this.pending || this.chess.isGameOver() || this.chess.turn() !== 'w' || n.fuzzy) return false;
-    if (!squares(n).length || has(n, 'which', 'moves', 'undo', 'last')) return false;
+    if (!squares(n).length || has(n, 'which', 'moves', 'undo', 'last', 'what', 'where', 'howmany', 'danger')) return false;
     const r = resolveMove(this.chess, n);
     return !!(r.moves && r.moves.length === 1 && !r.ask);
   }
@@ -139,6 +139,9 @@ export class ChessScreen {
     if (has(n, 'which') || has(n, 'moves')) return this.listMoves(n);
     if (has(n, 'undo')) return this.undo();
     if (has(n, 'last')) return this.lastMoves();
+    // Board questions come before moves: "e4 par kya hai" must never move a piece to e4.
+    const answer = this.answerQuestion(n);
+    if (answer) { await this.app.say(answer); return true; }
 
     if (this.pending) {
       const p = this.pending;
@@ -169,6 +172,60 @@ export class ChessScreen {
     this.render();
     await this.app.say(this.pendingQuestion());
     return true;
+  }
+
+  // ---------- board questions, for players who cannot see the board well ----------
+  answerQuestion(n) {
+    const sq = squares(n);
+    const pc = pieces(n);
+    if (has(n, 'what') && sq.length === 1 && !pc.length) return this.whatOn(sq[0]);
+    if (has(n, 'where') && pc.length) return this.whereIs(pc[0]);
+    if (has(n, 'danger')) return this.inDanger();
+    if (has(n, 'howmany')) return this.countPieces();
+    return null;
+  }
+
+  whatOn(square) {
+    const p = this.chess.get(square);
+    if (!p) return `${square} khaali hai.`;
+    const of = p.type === 'q' ? (p.color === 'w' ? 'aapki' : 'computer ki') : (p.color === 'w' ? 'aapka' : 'computer ka');
+    return `${square} par ${of} ${PIECE_NAME(p.type)} hai.`;
+  }
+
+  myPieces(type = null) {
+    return this.chess.board().flat().filter((p) => p && p.color === 'w' && (!type || p.type === type));
+  }
+
+  whereIs(type) {
+    const list = this.myPieces(type).map((p) => p.square);
+    const name = PIECE_NAME(type);
+    const fem = type === 'q'; // rani is feminine in Hindi
+    if (!list.length) return fem ? 'Aapki rani nahi bachi.' : `Aapka koi ${name} nahi bacha.`;
+    if (list.length === 1) return `${fem ? 'Aapki' : 'Aapka'} ${name} ${list[0]} par hai.`;
+    const plural = { n: 'ghode', p: 'pyade', q: 'raniyan' }[type] || name;
+    return `Aapke ${list.length} ${plural}: ${list.join(', ')}.`;
+  }
+
+  // Your pieces the computer can capture: unprotected ones first, they are the urgent ones.
+  inDanger() {
+    const c = this.chess;
+    const attacked = this.myPieces().filter((p) => p.type !== 'k' && c.isAttacked(p.square, 'b'));
+    const open = attacked.filter((p) => !c.isAttacked(p.square, 'w')).sort((x, y) => VALUE[y.type] - VALUE[x.type]);
+    const guarded = attacked.filter((p) => c.isAttacked(p.square, 'w'));
+    const say = (ps) => ps.slice(0, 4).map((p) => `${PIECE_NAME(p.type)} ${p.square}`).join(', ');
+    const parts = [];
+    if (c.inCheck()) parts.push('Aapko check hai!');
+    if (open.length) parts.push(`Khatre mein, bina bachaav: ${say(open)}.`);
+    if (guarded.length) parts.push(`Hamle mein, par bachaav hai: ${say(guarded)}.`);
+    return parts.length ? parts.join(' ') : 'Koi mohra khatre mein nahi hai.';
+  }
+
+  countPieces() {
+    const all = this.chess.board().flat().filter(Boolean);
+    const mine = all.filter((p) => p.color === 'w').length;
+    const theirs = all.length - mine;
+    const lead = mine > theirs ? 'Aap aage hain.' : mine < theirs ? 'Computer aage hai.' : 'Barabar hai.';
+    return `Aapke ${mine} mohre bache hain, computer ke ${theirs}. ${lead}`;
   }
 
   async undo() {

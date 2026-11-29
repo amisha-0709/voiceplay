@@ -170,4 +170,29 @@ t('after a game ends, the reminder offers a new game (not "Aapki chaal?")', () =
   ludo.game.options = [{ token: 1, to: 5, captures: [] }]; // leftover options must not be read out
   assert.equal(ludo.prompt(), 'Game khatam. Ek aur game? Haan boliye.');
 });
+// Board questions: answered, and never mistaken for a move.
+{
+  const said = [];
+  const app = { say: async (t) => { said.push(t); }, settings: { level: 'easy' }, persist() {}, voice: { prefetch() {} } };
+  const cs = new ChessScreen(app);
+  await cs.handle(normalise('e4 par kya hai'));
+  await cs.handle(normalise('ई4 पर क्या है'));
+  t('board question "e4 par kya hai" answers and does not move', () => {
+    assert.equal(cs.chess.history().length, 0);
+    assert.deepEqual(said, ['e4 khaali hai.', 'e4 khaali hai.']);
+  });
+}
+t('board questions: what is on a square, where is a piece, danger, count', () => {
+  const cs = new ChessScreen({});
+  assert.equal(cs.answerQuestion(normalise('e2 par kya hai')), 'e2 par aapka pyada hai.');
+  assert.equal(cs.answerQuestion(normalise('d8 par kya hai')), 'd8 par computer ki rani hai.');
+  assert.equal(cs.answerQuestion(normalise('mera ghoda kahan hai')), 'Aapke 2 ghode: b1, g1.');
+  assert.equal(cs.answerQuestion(normalise('rani kahan hai')), 'Aapki rani d1 par hai.');
+  assert.equal(cs.answerQuestion(normalise('kitne mohre bache hain')), 'Aapke 16 mohre bache hain, computer ke 16. Barabar hai.');
+  assert.equal(cs.answerQuestion(normalise('koi mohra khatre mein hai')), 'Koi mohra khatre mein nahi hai.');
+  // White knight on e5 attacked by a pawn on d6 and not defended; pawn on c4 attacked by b5 but defended by b3.
+  cs.chess = new Chess('4k3/8/3p4/1p2N3/2P5/1P6/8/4K3 w - - 0 1');
+  assert.equal(cs.answerQuestion(normalise('khatre mein kya hai')), 'Khatre mein, bina bachaav: ghoda e5. Hamle mein, par bachaav hai: pyada c4.');
+  assert.equal(cs.quickMatch(normalise('e5 par kya hai')), false);
+});
 console.log(`\n${passed} tests passed`);
