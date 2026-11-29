@@ -350,7 +350,8 @@ export class LudoScreen {
     }
     const move = this.isHuman(color) ? options[0] : g.chooseAI(this.app.settings?.level);
     // One reply per turn (one voice request): "Chaar aaya. Token 2 chal raha hai. ..."
-    return this.move(move, this.isHuman(color) ? `${NUM_HI[dice]} aaya.` : '');
+    // In family games say whose token moves: "Neha: Ek aaya. Token 1 chal raha hai."
+    return this.move(move, this.isHuman(color) ? `${who}${NUM_HI[dice]} aaya.` : '');
   }
 
   async move(m, prefix = '') {

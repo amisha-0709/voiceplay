@@ -1,7 +1,7 @@
 // Run: node tests/logic.test.mjs   (no dependencies)
 import assert from 'node:assert/strict';
 import { normalise, squares, pieces, firstNumber, ordinal, yesNo, setUserLexicon, has } from '../public/js/nlu.js';
-import { Ludo, TRACK, LudoScreen } from '../public/js/ludo.js';
+import { Ludo, TRACK, LudoScreen, PLAYERS, COLORS_FOR, nameFrom } from '../public/js/ludo.js';
 import { Chess } from '../public/vendor/chess.js';
 import { resolveMove, chooseMedium, ChessScreen } from '../public/js/chessgame.js';
 import { voiceScore, isMaleVoice } from '../public/js/speech.js';
@@ -230,6 +230,78 @@ t('engine: UCI moves parsed, three levels defined', () => {
     assert.equal(afterYes, 'Nf3');
     assert.equal(fallback.san, 'Ra1#');
     assert.ok(askedNoEngine[0].startsWith('Salah: ') && askedNoEngine[0].endsWith(' Yahi chaal chalein? Haan ya nahi.'));
+  });
+}
+t('family ludo: four colours have their own start, home lane and yard', () => {
+  const cells = new Set();
+  for (const c of ['green', 'blue', 'red', 'yellow']) {
+    const P = PLAYERS[c];
+    assert.ok(new Set([0, 13, 26, 39]).has(P.start));
+    [...P.homeCol, ...P.yard].forEach((rc) => { assert.ok(!cells.has(String(rc)), 'cell used twice ' + rc); cells.add(String(rc)); });
+  }
+  TRACK.forEach((rc) => assert.ok(!cells.has(String(rc)), 'track overlaps lane/yard ' + rc));
+  // Blue's last track square leads into its home lane at the top middle.
+  const g = new Ludo(Math.random, COLORS_FOR[4]);
+  assert.deepEqual(TRACK[g.abs('blue', 50)], [0, 7]);
+  assert.deepEqual(TRACK[g.abs('yellow', 50)], [14, 7]);
+});
+t('family ludo: turn order and captures between any players', () => {
+  const g = new Ludo(Math.random, ['yellow', 'red', 'green', 'blue']);
+  assert.deepEqual(g.players, ['green', 'blue', 'red', 'yellow']);
+  ['blue', 'red', 'yellow', 'green'].forEach((next) => { g.roll(2); g.endTurn(false); assert.equal(g.turn, next); });
+  // Blue lands on a yellow token: yellow goes home, blue gets another turn.
+  g.turn = 'blue';
+  g.tokens.blue[0] = 5;                         // abs 18
+  g.tokens.yellow[2] = (20 - 39 + 52) % 52; // yellow token on abs 20, two squares ahead
+  g.roll(2);
+  const m = g.options.find((o) => o.token === 0);
+  assert.deepEqual(m.captures, [{ color: 'yellow', token: 2 }]);
+  g.apply(m);
+  assert.equal(g.tokens.yellow[2], -1);
+  assert.equal(g.turn, 'blue');
+});
+t('family ludo: names from speech, old two-player saves still load', () => {
+  assert.equal(nameFrom('mera naam Rahul hai'), 'Rahul');
+  assert.equal(nameFrom('neha'), 'Neha');
+  assert.equal(nameFrom('राहुल'), 'राहुल');
+  assert.equal(nameFrom('hai'), null);
+  const old = Ludo.fromJSON({ tokens: { green: [-1, -1, -1, -1], red: [3, -1, -1, -1] }, turn: 'red', dice: 3, phase: 'roll', winner: null });
+  assert.deepEqual(old.players, ['green', 'red']);
+});
+t('family ludo: a 4-player game always finishes with a winner', () => {
+  let seed = 7; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const g = new Ludo(rng, COLORS_FOR[4]);
+  let steps = 0;
+  while (g.phase !== 'over' && steps < 20000) {
+    const { options } = g.roll();
+    if (!options.length) g.endTurn(false); else g.apply(g.chooseAI('hard'));
+    steps++;
+  }
+  assert.equal(g.phase, 'over');
+  assert.ok(COLORS_FOR[4].includes(g.winner));
+});
+// Family setup by voice: number of players, then each name; "chhodo" uses the colour name.
+{
+  const said = [];
+  const app = { say: async (t) => { said.push(t); }, settings: { level: 'easy' }, persist() {} };
+  const ls = new LudoScreen(app, { family: true });
+  const before = ls.prompt();
+  await ls.handle(normalise('teen log'));
+  await ls.handle(normalise('mera naam Rahul hai'));
+  await ls.handle(normalise('Neha'));
+  await ls.handle(normalise('chhodo'));
+  t('family ludo: setup by voice gives each person a colour and announces turns by name', () => {
+    assert.equal(before, 'Kitne log khelenge? Do, teen ya chaar?');
+    assert.equal(said[0], 'Theek hai, 3 log. Pehle khiladi, apna naam boliye. Ya "chhodo" boliye.');
+    assert.equal(said[1], 'Rahul, aap hara hain. Doosre khiladi, apna naam boliye. Ya "chhodo" boliye.');
+    assert.equal(said[3], 'Laal, aap laal hain. Game shuru! Rahul ki baari. Dice phenko.');
+    assert.deepEqual(ls.game.players, ['green', 'blue', 'red']);
+    assert.equal(ls.nameOf('blue'), 'Neha');
+    assert.equal(ls.setup, null);
+    assert.equal(ls.prompt(), 'Rahul ki baari. Dice phenko.');
+    const saved = LudoScreen.restore(app, JSON.parse(JSON.stringify(ls.serialize())));
+    assert.equal(saved.nameOf('blue'), 'Neha');
+    assert.equal(saved.isHuman('red'), true);
   });
 }
 console.log(`\n${passed} tests passed`);
