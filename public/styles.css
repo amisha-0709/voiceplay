@@ -62,7 +62,7 @@ body[data-theme="dark"] .pts { background: rgba(255,255,255,.08); border: 1px so
 
 /* ---------- shell: app view (phones) ---------- */
 .shell { min-height: 100dvh; display: flex; flex-direction: column; }
-#stage { flex: 1; position: relative; padding: 4px 18px var(--dock-pad); }
+#stage { flex: 1; position: relative; padding: 4px 18px var(--dock-pad); overflow-x: clip; } /* the spotlight and tilted boards never push the page sideways */
 .scr { display: flex; flex-direction: column; gap: 18px; animation: scr-in .5s ease both; }
 @keyframes scr-in { from { opacity: 0; transform: translateY(12px); } }
 .center-scr { align-items: center; text-align: center; justify-content: center; min-height: 60dvh; }
@@ -230,7 +230,7 @@ body[data-theme="dark"] .pts { background: rgba(255,255,255,.08); border: 1px so
 /* Chess board, tilted in 3D with standing pieces */
 .cb-stage { position: relative; perspective: 1000px; perspective-origin: 50% -10%; display: flex; justify-content: center; padding: 18px 0 24px; }
 .spot-light { position: absolute; left: 50%; top: -40px; width: 140%; max-width: 900px; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255,244,225,.15), rgba(255,244,225,.04) 55%, transparent); pointer-events: none; }
-.cb { --sq: min(calc((100vw - 70px) / 8), 46px); position: relative; padding: 14px 14px 20px 20px; border-radius: 12px; background: repeating-linear-gradient(92deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px), linear-gradient(160deg, #7A4826, #4E2A14 45%, #2A1609); box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -3px 0 rgba(0,0,0,.45), 0 12px 0 #241208, 0 13px 0 #120904, 0 60px 70px -14px rgba(0,0,0,.9); transform: rotateX(42deg); transform-style: preserve-3d; }
+.cb { --sq: min(calc((100vw - 96px) / 8.4), 46px); position: relative; padding: 14px 14px 20px 20px; border-radius: 12px; background: repeating-linear-gradient(92deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px), linear-gradient(160deg, #7A4826, #4E2A14 45%, #2A1609); box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -3px 0 rgba(0,0,0,.45), 0 12px 0 #241208, 0 13px 0 #120904, 0 60px 70px -14px rgba(0,0,0,.9); transform: rotateX(42deg); transform-style: preserve-3d; }
 .cb-grid { display: grid; grid-template-columns: repeat(8, var(--sq)); grid-template-rows: repeat(8, var(--sq)); transform-style: preserve-3d; box-shadow: 0 0 0 2px #140A04, 0 0 0 3px rgba(255,255,255,.08); }
 .cq { position: relative; transform-style: preserve-3d; }
 .cq.l { background: linear-gradient(135deg, #EDEDF0, #C6C6CC); }
@@ -354,15 +354,38 @@ body[data-theme="dark"] .pts { background: rgba(255,255,255,.08); border: 1px so
   .g-moves { display: block; padding: 18px; }
   .g-moves .kick { margin-bottom: 10px; color: var(--muted-d); }
   .g-you { align-self: start; }
-  .lboard { --cell: min(34px, calc((100dvh - 260px) / 15)); transform: rotateX(30deg); }
-  .cb { --sq: min(62px, calc((100dvh - 250px) / 6.4)); }
+  /* Fit both height and width: the board column is the window minus the voice panel (380), the side column (280) and gaps. */
+  .lboard { --cell: min(34px, calc((100dvh - 260px) / 15), calc((100vw - 880px) / 16)); transform: rotateX(30deg); }
+  .cb { --sq: min(62px, calc((100dvh - 250px) / 6.4), calc((100vw - 880px) / 8.6)); }
 
   .lead-body { flex-direction: row; align-items: stretch; }
   .podium-card, .lrows { flex: 1 1 360px; }
   .result { left: 32px; right: 440px; padding: 120px 32px 40px; align-items: center; }
 }
+/* Small laptops and big tablets (960–1199px): not enough room for a side column, so stack it above and below the board. */
+@media (min-width: 960px) and (max-width: 1199px) {
+  .game { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .ludo-scr { grid-template-areas: "players" "board" "dice"; grid-template-rows: auto; }
+  .chess-scr { grid-template-areas: "bot" "board" "you"; grid-template-rows: auto; }
+  .g-moves { display: none; }
+  .g-players { flex-direction: row; overflow-x: auto; }
+  .g-dice { flex-direction: row; }
+  .g-bot, .g-you, .g-dice, .g-players { width: 100%; }
+  .cb { --sq: min(62px, calc((100dvh - 330px) / 6.4), calc((100vw - 540px) / 9.2)); }
+  .lboard { --cell: min(34px, calc((100dvh - 330px) / 15), calc((100vw - 520px) / 16)); }
+}
 @media (min-width: 1480px) { .result { left: calc((100vw - 1480px) / 2 + 32px); right: calc((100vw - 1480px) / 2 + 440px); } }
 
+/* Small phones: a slightly tighter top bar so logo, points and avatar fit in 360-420px. */
+@media (max-width: 420px) {
+  .topbar { gap: 8px; padding: 14px 14px; }
+  .brand { gap: 8px; }
+  .brand .mk { width: 40px; height: 40px; }
+  .brand b { font-size: 12px; letter-spacing: .16em; }
+  .pts { height: 46px; padding: 0 14px 0 5px; gap: 8px; font-size: 13px; }
+  .pts .cup { width: 34px; height: 34px; }
+  .av { width: 44px; height: 44px; font-size: 14px; }
+}
 /* Short landscape phones: keep the dock compact. */
 @media (max-height: 520px) and (orientation: landscape) {
   .voice .say { display: none; }
