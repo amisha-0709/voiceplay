@@ -290,7 +290,8 @@ export class Voice {
         this.speaking = false;
         if (this.wantListening) {
           this.chimeNext = true; // played from rec.onstart
-          setTimeout(() => this.safeStart(), 120);
+          // A short pause so speaker lag (Bluetooth, TV audio) is not heard as the user. The chime marks the start.
+          setTimeout(() => this.safeStart(), 350);
         }
         resolve();
       };

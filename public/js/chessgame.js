@@ -166,13 +166,14 @@ export class ChessScreen {
     const r = resolveMove(c, n);
     if (r.unknown) return false;
     if (r.error) { await this.app.say(r.error); return 'error'; }
-    if (r.moves.length === 1) { this.pending = null; this.simple = false; await this.play(r.moves[0]); return true; }
+    // Promotion first: it arrives as one (queen) move plus "ask", and must not be played before asking.
     if (r.ask === 'promo') {
       this.pending = { moves: r.moves, promos: r.promos, kind: 'promo' };
       this.render();
       await this.app.say(this.pendingQuestion());
       return true;
     }
+    if (r.moves.length === 1) { this.pending = null; this.simple = false; await this.play(r.moves[0]); return true; }
     this.pending = { moves: r.moves, kind: r.ask === 'castle' ? 'castle' : 'which' };
     this.render();
     await this.app.say(this.pendingQuestion());

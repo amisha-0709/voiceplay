@@ -313,6 +313,9 @@ class App {
         await this.resume(save);
         return true;
       }
+      // Both games in one phrase is usually the app's own question heard back ("Ludo khelna hai ya Chess?")
+      // or room noise: ask instead of guessing.
+      if (has(n, 'ludo') && has(n, 'chess')) { await this.say('Ludo ya Chess? Ek hi boliye.'); return true; }
       if (has(n, 'ludo')) {
         // "family ludo", "parivaar ke saath ludo", "chaar log ludo": 2-4 people on one phone
         const family = has(n, 'family', 'people');

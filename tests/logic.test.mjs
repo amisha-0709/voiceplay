@@ -304,4 +304,20 @@ t('family ludo: a 4-player game always finishes with a winner', () => {
     assert.equal(saved.isHuman('red'), true);
   });
 }
+// Promotion through the real handler: "e8" must ask, then "ghoda" makes a knight.
+{
+  const said = [];
+  const app = { say: async (t) => { said.push(t); }, settings: { level: 'easy' }, persist() {}, voice: { prefetch() {} } };
+  const cs = new ChessScreen(app);
+  cs.chess = new Chess('8/4P3/8/8/8/8/k7/4K3 w - - 0 1');
+  await cs.handle(normalise('e8'));
+  const askedFirst = said[0];
+  const movedBeforeAnswer = cs.chess.history().length;
+  await cs.handle(normalise('ghoda'));
+  t('promotion by voice through the handler asks before moving', () => {
+    assert.equal(askedFirst, 'Pyada kya banega? Rani, ghoda, haathi ya oont?');
+    assert.equal(movedBeforeAnswer, 0);
+    assert.equal(cs.chess.history({ verbose: true })[0].promotion, 'n');
+  });
+}
 console.log(`\n${passed} tests passed`);
